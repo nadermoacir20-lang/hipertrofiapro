@@ -1,0 +1,259 @@
+name: Hipertrofia Pro - publicar PWA gratuita
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/assets/www/**'
+      - 'app/src/main/assets/videos/**'
+      - 'app/src/main/java/mz/nader/hipertrofiapro/MainActivity.java'
+      - '.github/workflows/deploy-pwa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obter o codigo existente 8.4.0
+        uses: actions/checkout@v6
+      - name: Gerar a PWA sem alterar o motor de treino
+        shell: bash
+        run: |
+          cat > /tmp/pwa-bridge.js <<'HIPERTROFIA_PWA-BRIDGE_JS'
+          /* Hipertrofia Pro 8.4 — adaptador PWA para iOS (sem alterar plano ou schema). */
+          (() => {
+            'use strict';
+            const VIDEO_CACHE = 'hipertrofia-v84-videos-offline';
+            let screenLock = null;
+            const escapeHTML = x => String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            function message(text) {
+              const el = document.createElement('div');
+              Object.assign(el.style,{position:'fixed',bottom:'110px',left:'16px',right:'16px',zIndex:'999999',background:'#20283c',border:'1px solid #707bba',borderRadius:'14px',padding:'14px',color:'white',fontFamily:'system-ui',textAlign:'center',boxShadow:'0 12px 35px #0008'});
+              el.textContent=text; document.body.appendChild(el); setTimeout(()=>el.remove(),3500);
+            }
+            async function keepScreenOn(enabled) {
+              if (!enabled) { try { await screenLock?.release(); } catch {} screenLock = null; return; }
+              if (screenLock || !navigator.wakeLock?.request || document.visibilityState !== 'visible') return;
+              try { screenLock = await navigator.wakeLock.request('screen'); screenLock.addEventListener('release',()=>{screenLock=null}); } catch {}
+            }
+            function showVideo(id) {
+              const name = window.HP_VIDEO_MAP?.[id];
+              if (!name) { message('Este exercício não tem vídeo técnico associado.'); return; }
+              document.getElementById('hp-pwa-video')?.remove();
+              const url = new URL('./videos/'+encodeURIComponent(name), document.baseURI).href;
+              const overlay = document.createElement('div');
+              overlay.id='hp-pwa-video';
+              Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'999990',display:'flex',flexDirection:'column',background:'#090c13',color:'white',fontFamily:'system-ui',padding:'max(env(safe-area-inset-top),12px) 12px max(env(safe-area-inset-bottom),14px)'});
+              overlay.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><strong style="font-size:17px">Tutorial técnico</strong><button id="hp-video-close" style="border:0;border-radius:14px;background:#303a52;color:#fff;padding:12px 16px;font-size:16px">Fechar ✕</button></div><video id="hp-video-player" playsinline controls preload="metadata" style="width:100%;max-height:65vh;border-radius:16px;background:black;flex:1;min-height:0"></video><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px"><button id="hp-video-back" style="padding:12px;border-radius:12px;background:#1d2639;color:white;border:1px solid #45516e">−10 s</button><button id="hp-video-ahead" style="padding:12px;border-radius:12px;background:#1d2639;color:white;border:1px solid #45516e">+10 s</button><label style="flex:1;min-width:100px">Velocidade <select id="hp-video-speed" style="padding:10px;background:#1d2639;color:white;border:1px solid #45516e;border-radius:10px"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></div><button id="hp-video-cache" style="margin-top:12px;padding:14px;border-radius:12px;background:#302b65;color:white;border:1px solid #615fc1;font-size:14px">Guardar este vídeo para usar sem Internet</button><div id="hp-video-status" style="margin-top:8px;color:#afbdd8;font-size:12px" aria-live="polite">Os vídeos são guardados individualmente no dispositivo.</div>`;
+              document.body.appendChild(overlay);
+              const video=overlay.querySelector('#hp-video-player'); video.src=url;
+              video.play().catch(()=>{});
+              const close=()=>{video.pause();video.removeAttribute('src');video.load();overlay.remove()};
+              overlay.querySelector('#hp-video-close').onclick=close;
+              overlay.querySelector('#hp-video-back').onclick=()=>{video.currentTime=Math.max(0,video.currentTime-10)};
+              overlay.querySelector('#hp-video-ahead').onclick=()=>{video.currentTime=Math.min(video.duration||video.currentTime+10,video.currentTime+10)};
+              overlay.querySelector('#hp-video-speed').onchange=e=>{video.playbackRate=Number(e.target.value)};
+              overlay.querySelector('#hp-video-cache').onclick=async e=>{
+                const btn=e.currentTarget,status=overlay.querySelector('#hp-video-status');
+                btn.disabled=true;status.textContent='A guardar vídeo… mantém a Internet ligada até terminar.';
+                try {
+                  const cache=await caches.open(VIDEO_CACHE);
+                  const saved=await cache.match(url);
+                  if(!saved){const response=await fetch(url,{cache:'reload'});if(!response.ok || response.status===206)throw Error('Não foi possível descarregar o ficheiro completo.');await cache.put(url,response);}
+                  btn.textContent='✓ Vídeo guardado offline';status.textContent='Disponível sem Internet enquanto o armazenamento local for mantido.';
+                } catch(error){status.textContent='Falhou: '+error.message;btn.disabled=false;}
+              };
+              if('caches' in window) caches.open(VIDEO_CACHE).then(c=>c.match(url)).then(res=>{if(res)overlay.querySelector('#hp-video-cache').textContent='✓ Vídeo guardado offline'}).catch(()=>{});
+              const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};
+              document.addEventListener('keydown',onKey);
+            }
+            // Somente os métodos realmente disponíveis na web. Os backups e clipboard
+            // continuam a utilizar os mecanismos web já existentes na interface v8.4.
+            window.NativeBridge = {
+              openTechniqueVideo: showVideo,
+              setKeepScreenOn: enabled=>{void keepScreenOn(!!enabled)},
+              importBackup: ()=>document.getElementById('import-file')?.click()
+            };
+            window.addEventListener('DOMContentLoaded',()=>{
+              if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+            });
+          })();
+          HIPERTROFIA_PWA-BRIDGE_JS
+          cat > /tmp/sw.js <<'HIPERTROFIA_SW_JS'
+          'use strict';
+          const BUILD='__BUILD__';
+          const SHELL='hp-v84-shell-'+BUILD;
+          const VIDEO='hipertrofia-v84-videos-offline';
+          const CORE=['./','./index.html','./pwa-bridge.js','./video-map.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./vendor/body-muscles.umd.min.js'];
+          self.addEventListener('install',event=>{
+            event.waitUntil(caches.open(SHELL).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));
+          });
+          self.addEventListener('activate',event=>{
+            event.waitUntil(Promise.all([caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('hp-v84-shell-')&&k!==SHELL).map(k=>caches.delete(k)))),self.clients.claim()]));
+          });
+          async function videoResponse(req){
+            const cache=await caches.open(VIDEO);
+            const cached=await cache.match(req.url);
+            if(!cached) return fetch(req);
+            const range=req.headers.get('range');
+            if(!range)return cached;
+            const m=/^bytes=(\d*)-(\d*)$/.exec(range);
+            if(!m) return fetch(req);
+            const data=await cached.arrayBuffer(),total=data.byteLength;
+            let start=m[1]?Number(m[1]):0;
+            let end=m[2]?Number(m[2]):total-1;
+            if(!m[1]&&m[2]){start=Math.max(0,total-end);end=total-1}
+            end=Math.min(end,total-1);
+            if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||start>=total)return new Response(null,{status:416,headers:{'Content-Range':`bytes */${total}`}});
+            const part=data.slice(start,end+1);
+            return new Response(part,{status:206,headers:{'Content-Type':cached.headers.get('Content-Type')||'video/mp4','Content-Range':`bytes ${start}-${end}/${total}`,'Accept-Ranges':'bytes','Content-Length':String(part.byteLength)}});
+          }
+          self.addEventListener('fetch',event=>{
+            if(event.request.method!=='GET')return;
+            const u=new URL(event.request.url);
+            if(u.origin!==self.location.origin)return;
+            if(u.pathname.includes('/videos/')){event.respondWith(videoResponse(event.request));return;}
+            if(event.request.mode==='navigate'||CORE.some(x=>x!=='./'&&u.pathname.endsWith(x.replace(/^\.\//,'')))){
+              event.respondWith(caches.open(SHELL).then(async c=>{const cached=await c.match(event.request,{ignoreSearch:true});if(cached)return cached;try{return await fetch(event.request)}catch{return (await c.match('./index.html'))||Response.error()}}));
+            }
+          });
+          HIPERTROFIA_SW_JS
+          cat > /tmp/build-pwa.py <<'HIPERTROFIA_BUILDER'
+          from pathlib import Path
+          import json, os, re, shutil, unicodedata, urllib.request, struct, zlib, binascii
+          
+          root = Path.cwd()
+          assets = root/'app/src/main/assets'
+          source = assets/'www/index.html'
+          assert source.is_file(), f'Source HTML missing: {source}'
+          output = root/'pwa_dist'
+          if output.exists(): shutil.rmtree(output)
+          output.mkdir()
+          shutil.copy2(source, output/'index.html')
+          (output/'vendor').mkdir()
+          (output/'videos').mkdir()
+          
+          # Videos are already in the original source repo. Make them available online;
+          # on-device offline copies are opt-in per exercise.
+          video_files = sorted((assets/'videos').glob('*.mp4'))
+          assert len(video_files)>=40, f'Expected at least 40 offline videos; found {len(video_files)}.'
+          for src in video_files: shutil.copy2(src, output/'videos'/src.name)
+          
+          java = (root/'app/src/main/java/mz/nader/hipertrofiapro/MainActivity.java').read_text(encoding='utf-8')
+          start = java.index('private String[] requiredVideoTokens(')
+          stop = java.index('private String normalizeVideoName(',start)
+          section = java[start:stop]
+          regex = re.compile(r'case\s+((?:"[^"]+"\s*(?:,\s*"[^"]+"\s*)*))\s*->\s*new String\s*\[\]\s*\{([^}]+)\}',re.S)
+          def norm(value):
+              s = unicodedata.normalize('NFD',value)
+              s = ''.join(c for c in s if unicodedata.category(c)!='Mn')
+              return ' '.join(re.sub(r'[^a-z0-9]+',' ',s.lower()).split())
+          video_map = {}
+          for match in regex.finditer(section):
+              ids=re.findall(r'"([^"]+)"',match.group(1))
+              tokens=[norm(x) for x in re.findall(r'"([^"]+)"',match.group(2))]
+              matched=[p for p in video_files if all(token in norm(p.name) for token in tokens)]
+              assert len(matched)==1, f'Video map ambiguous/missing: {ids} -> {matched}'
+              for id in ids:
+                  video_map[id]=matched[0].name
+          assert len(video_map)>=45, f'Incomplete mapping ({len(video_map)} IDs)'
+          (output/'video-map.js').write_text('window.HP_VIDEO_MAP = '+json.dumps(video_map,ensure_ascii=False,separators=(',',':'))+';\n',encoding='utf-8')
+          
+          # Preserve the existing v8.4 data schema and core JS as-is. Insert a small
+          # adapter in HEAD so NativeBridge is available before the inline app script.
+          html=(output/'index.html').read_text(encoding='utf-8')
+          assert "const VERSION = '8.4.0'" in html and "const SCHEMA = 7" in html, 'Unexpected app build/schema: port halted safely.'
+          assert html.count('</head>')==1
+          insert='''<link rel="manifest" href="./manifest.webmanifest" />
+          <link rel="apple-touch-icon" href="./icon-192.png" />
+          <script src="./video-map.js"></script>
+          <script src="./pwa-bridge.js"></script>
+          '''
+          html=html.replace('</head>',insert+'</head>',1)
+          (output/'index.html').write_text(html,encoding='utf-8')
+          
+          manifest={
+            'id':'./', 'name':'Hipertrofia Pro','short_name':'Hipertrofia Pro',
+            'description':'Treino, séries, descanso, histórico e progressos — modo offline.',
+            'start_url':'./','scope':'./','display':'standalone',
+            'background_color':'#0b0d14','theme_color':'#0b0d14',
+            'lang':'pt-PT','orientation':'portrait',
+            'icons':[{'src':'./icon-192.png','sizes':'192x192','type':'image/png','purpose':'any maskable'},
+                     {'src':'./icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}]
+          }
+          (output/'manifest.webmanifest').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
+          
+          # Minimal square PNG app icon with weights and gradient, no build deps.
+          def make_icon(n):
+              rows=[]
+              for y in range(n):
+                  row=bytearray()
+                  for x in range(n):
+                      # violet-on-navy fitness app icon, centered dumbbell
+                      base=(12,15,28)
+                      cx,cy=x/n,y/n
+                      if .20<cx<.80 and .46<cy<.54:
+                          base=(148,105,250)
+                      if (.22<cx<.33 or .67<cx<.78) and .32<cy<.68:
+                          base=(114,115,255)
+                      if (.31<cx<.40 or .60<cx<.69) and .40<cy<.60:
+                          base=(173,130,255)
+                      row.extend(base)
+                  rows.append(b'\x00'+row)
+              def chunk(kind,body):
+                  return struct.pack('>I',len(body))+kind+body+struct.pack('>I',binascii.crc32(kind+body)&0xffffffff)
+              data = b'\x89PNG\r\n\x1a\n'
+              data+=chunk(b'IHDR',struct.pack('>2I5B',n,n,8,2,0,0,0))
+              data+=chunk(b'IDAT',zlib.compress(b''.join(rows),8))
+              data+=chunk(b'IEND',b'')
+              return data
+          for n in (192,512): (output/f'icon-{n}.png').write_bytes(make_icon(n))
+          
+          # The original Android Gradle build downloads this pinned vendor.
+          # Do the same for the PWA, with validation, rather than shipping a blank body map.
+          vendor_url=[
+           'https://unpkg.com/body-muscles@1.0.0/dist/umd/body-muscles.umd.min.js',
+           'https://cdn.jsdelivr.net/npm/body-muscles@1.0.0/dist/umd/body-muscles.umd.min.js'
+          ]
+          last_error=None
+          for url in vendor_url:
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'HipertrofiaPro-PWA/8.4'})
+                  with urllib.request.urlopen(req,timeout=35) as response:
+                      raw=response.read()
+                  if len(raw)<20000 or not all(x in raw for x in (b'BodyMuscles',b'BodyChart',b'gluteus-maximus-left')):
+                      raise ValueError('Invalid body map bundle')
+                  (output/'vendor/body-muscles.umd.min.js').write_bytes(raw)
+                  break
+              except Exception as e: last_error=e
+          else: raise RuntimeError(f'Cannot download body map: {last_error}')
+          
+          # Hosted static app only. Never publish personal session backups.
+          (output/'.nojekyll').write_text('',encoding='utf-8')
+          print(f'PWA ready: {len(video_files)} videos, {len(video_map)} video IDs, {len(html)} HTML chars, build {os.getenv("GITHUB_SHA","local")[:12]}')
+          HIPERTROFIA_BUILDER
+          python /tmp/build-pwa.py
+          cp /tmp/pwa-bridge.js pwa_dist/pwa-bridge.js
+          sed "s/__BUILD__/${GITHUB_SHA:0:12}/g" /tmp/sw.js > pwa_dist/sw.js
+          test -s pwa_dist/index.html && test -s pwa_dist/video-map.js && test -s pwa_dist/sw.js
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Carregar aplicacao web
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: pwa_dist
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar Hipertrofia Pro
+        id: deployment
+        uses: actions/deploy-pages@v4
