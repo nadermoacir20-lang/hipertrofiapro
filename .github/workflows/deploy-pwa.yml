@@ -1,7 +1,7 @@
-name: Hipertrofia Pro - REDLINE 8.5 (validar e publicar)
+name: Hipertrofia Pro - REDLINE 8.6 PREPARE (validar e publicar)
 on:
   push:
-    branches: [main, redline-v85-preview]
+    branches: [main, redline-v86-preview]
     paths:
       - 'app/src/main/assets/www/**'
       - 'app/src/main/assets/videos/**'
@@ -33,7 +33,7 @@ jobs:
             const escapeHTML = x => String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             function message(text) {
               const el = document.createElement('div');
-              Object.assign(el.style,{position:'fixed',bottom:'110px',left:'16px',right:'16px',zIndex:'999999',background:'#20283c',border:'1px solid #707bba',borderRadius:'14px',padding:'14px',color:'white',fontFamily:'system-ui',textAlign:'center',boxShadow:'0 12px 35px #0008'});
+              Object.assign(el.style,{position:'fixed',bottom:'110px',left:'16px',right:'16px',zIndex:'999999',background:'#21171a',border:'1px solid #8f263a',borderRadius:'14px',padding:'14px',color:'white',fontFamily:'system-ui',textAlign:'center',boxShadow:'0 12px 35px #0008'});
               el.textContent=text; document.body.appendChild(el); setTimeout(()=>el.remove(),3500);
             }
             async function keepScreenOn(enabled) {
@@ -48,8 +48,8 @@ jobs:
               const url = new URL('./videos/'+encodeURIComponent(name), document.baseURI).href;
               const overlay = document.createElement('div');
               overlay.id='hp-pwa-video';
-              Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'999990',display:'flex',flexDirection:'column',background:'#090c13',color:'white',fontFamily:'system-ui',padding:'max(env(safe-area-inset-top),12px) 12px max(env(safe-area-inset-bottom),14px)'});
-              overlay.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><strong style="font-size:17px">Tutorial técnico</strong><button id="hp-video-close" style="border:0;border-radius:14px;background:#303a52;color:#fff;padding:12px 16px;font-size:16px">Fechar ✕</button></div><video id="hp-video-player" playsinline controls preload="metadata" style="width:100%;max-height:65vh;border-radius:16px;background:black;flex:1;min-height:0"></video><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px"><button id="hp-video-back" style="padding:12px;border-radius:12px;background:#1d2639;color:white;border:1px solid #45516e">−10 s</button><button id="hp-video-ahead" style="padding:12px;border-radius:12px;background:#1d2639;color:white;border:1px solid #45516e">+10 s</button><label style="flex:1;min-width:100px">Velocidade <select id="hp-video-speed" style="padding:10px;background:#1d2639;color:white;border:1px solid #45516e;border-radius:10px"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></div><button id="hp-video-cache" style="margin-top:12px;padding:14px;border-radius:12px;background:#302b65;color:white;border:1px solid #615fc1;font-size:14px">Guardar este vídeo para usar sem Internet</button><div id="hp-video-status" style="margin-top:8px;color:#afbdd8;font-size:12px" aria-live="polite">Os vídeos são guardados individualmente no dispositivo.</div>`;
+              Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'999990',display:'flex',flexDirection:'column',background:'#080809',color:'white',fontFamily:'system-ui',padding:'max(env(safe-area-inset-top),12px) 12px max(env(safe-area-inset-bottom),14px)'});
+              overlay.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><strong style="font-size:17px">Tutorial técnico</strong><button id="hp-video-close" style="border:0;border-radius:14px;background:#302125;color:#fff;padding:12px 16px;font-size:16px">Fechar ✕</button></div><video id="hp-video-player" playsinline controls preload="metadata" style="width:100%;max-height:65vh;border-radius:16px;background:black;flex:1;min-height:0"></video><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px"><button id="hp-video-back" style="padding:12px;border-radius:12px;background:#23171b;color:white;border:1px solid #5c2934">−10 s</button><button id="hp-video-ahead" style="padding:12px;border-radius:12px;background:#23171b;color:white;border:1px solid #5c2934">+10 s</button><label style="flex:1;min-width:100px">Velocidade <select id="hp-video-speed" style="padding:10px;background:#23171b;color:white;border:1px solid #5c2934;border-radius:10px"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></div><button id="hp-video-cache" style="margin-top:12px;padding:14px;border-radius:12px;background:#a80b24;color:white;border:1px solid #d94454;font-size:14px">Guardar este vídeo para usar sem Internet</button><div id="hp-video-status" style="margin-top:8px;color:#bfc0c7;font-size:12px" aria-live="polite">Os vídeos são guardados individualmente no dispositivo.</div>`;
               document.body.appendChild(overlay);
               const video=overlay.querySelector('#hp-video-player'); video.src=url;
               video.play().catch(()=>{});
@@ -329,6 +329,95 @@ jobs:
           .focus-section{background:linear-gradient(180deg,#151416,#0d0d0f)!important}.focus-map-section .hp-bodymap-panel{background:#0b0c0d!important}.focus-set-list .set-row.done{background:#0d1511!important}
           .hp85-keyboard-toolbar button{touch-action:manipulation}.hp85-editing .exercise-focus-topbar{position:relative!important}
           HP85_CSS
+          cat > /tmp/hp86-prepare.js <<'HP86_JS'
+          /* PREPARE 8.6 — separate session metadata, no plan or work-set mutation. */
+          const HP86_MOVES={
+           walk:{name:'Caminhada rápida / bicicleta leve',sec:180,kind:'Aquecimento geral',how:'Começa devagar e aumenta ligeiramente o ritmo. Deves conseguir falar normalmente. Não acumules fadiga.'},
+           ankle:{name:'Mobilidade do tornozelo — Knee to Wall',dose:'8 por lado',kind:'Mobilidade dinâmica',how:'Pé inteiro no chão, aproxima o joelho da parede seguindo a direção dos dedos. Mantém o calcanhar apoiado. Recuar e repetir.',query:'knee to wall ankle mobility exercise'},
+           swing:{name:'Leg Swings — frente e trás',dose:'8 por perna',kind:'Mobilidade dinâmica',how:'Segura um apoio. Balança a perna suavemente para a frente e trás, sem arquear a lombar nem forçar a amplitude.',query:'supported front back leg swings dynamic warm up'},
+           side:{name:'Leg Swings — lateral',dose:'8 por perna',kind:'Mobilidade dinâmica',how:'Com apoio, desloca a perna de lado e regressa. Bacia estável; evita abertura excessiva ou dor.',query:'supported side to side leg swings'},
+           squat:{name:'Agachamento sem carga',dose:'8 reps',kind:'Preparação específica',how:'Pés apoiados, joelhos na direção dos dedos. Desce apenas até uma profundidade confortável e sobe sem impulso.'},
+           hinge:{name:'Hip Hinge sem carga',dose:'8 reps',kind:'Preparação específica',how:'Flete ligeiramente os joelhos e leva a anca para trás, mantendo a coluna neutra. Regressa à posição inicial.',query:'bodyweight hip hinge drill'},
+           hip:{name:'Mobilidade dinâmica dos flexores da anca',dose:'6 por lado',kind:'Mobilidade dinâmica',how:'Em passada com apoio, aproxima suavemente a bacia para a frente, sem arquear a lombar. Regressa e repete. Não forces a abertura.',query:'dynamic standing hip flexor lunge stretch'},
+           bridge:{name:'Glute Bridge',dose:'8 reps',kind:'Preparação específica',how:'Deitado, pés apoiados e joelhos fletidos. Eleva a bacia até alinhar o tronco e coxas, sem hiperextensão. Desce lentamente.',query:'bodyweight glute bridge proper form'},
+           bird:{name:'Bird Dog',dose:'5 por lado',kind:'Estabilidade',how:'Em quatro apoios, estende braço e perna opostos apenas até manter a bacia estável. Regressa lentamente. Sem dor.',query:'bird dog exercise physiotherapy'},
+           circles:{name:'Círculos controlados dos braços',dose:'8 em cada direção',kind:'Mobilidade dinâmica',how:'Começa com círculos pequenos e aumenta a amplitude confortável. Sem movimentos bruscos.'},
+           wall:{name:'Wall Slides',dose:'8 reps',kind:'Mobilidade dinâmica',how:'Junto à parede, desliza os braços para cima numa amplitude confortável. Mantém as costelas controladas; não forces os ombros.',query:'wall slide shoulder mobility physiotherapy'},
+           scap:{name:'Scapular Push-up na parede',dose:'8 reps',kind:'Preparação específica',how:'Mãos na parede, braços quase estendidos. Aproxima e afasta as escápulas controladamente sem dobrar muito os cotovelos.',query:'wall scapular push up exercise'},
+           external:{name:'Rotação externa do ombro',dose:'8 por lado',kind:'Preparação específica',how:'Cotovelo junto ao corpo, fletido a 90 graus. Roda o antebraço para fora sem rodar o tronco. Sem carga ou com elástico muito leve.',query:'standing shoulder external rotation elbow by side light band'},
+           thoracic:{name:'Rotação torácica em pé',dose:'6 por lado',kind:'Mobilidade dinâmica',how:'Pés estáveis, braços cruzados. Roda suavemente o tórax sem forçar a lombar nem a anca.',query:'standing thoracic rotation mobility'},
+           retract:{name:'Retração escapular sem carga',dose:'8 reps',kind:'Preparação específica',how:'Braços à frente, aproxima suavemente as escápulas e volta à posição inicial. Evita encolher os ombros.'},
+           wrist:{name:'Mobilidade de punhos e cotovelos',dose:'8 em cada direção',kind:'Mobilidade dinâmica',how:'Faz círculos suaves dos punhos, flexão/extensão dos cotovelos e rotação dos antebraços. Não forces amplitudes.'},
+           calf:{name:'Elevação de gémeos sem carga',dose:'10 reps',kind:'Preparação específica',how:'Com apoio, sobe nos dedos e desce controladamente. Não saltes.'}
+          };
+          const HP86_ROUTINES={
+           'Segunda':{name:'Pernas A',minutes:'7–9 min',full:['walk','ankle','swing','side','squat','hinge'],express:['walk','ankle','squat']},
+           'Terça':{name:'Peito / Ombros / Tríceps',minutes:'5–7 min',full:['walk','circles','wall','scap','external'],express:['walk','wall','scap']},
+           'Quarta':{name:'Costas / Bíceps / Gémeos',minutes:'6–8 min',full:['walk','thoracic','wall','retract','wrist','calf'],express:['walk','retract','calf']},
+           'Quinta':{name:'Pernas B / Anca / Core',minutes:'7–9 min',full:['walk','swing','hip','hinge','bridge','bird'],express:['walk','hinge','bridge']},
+           'Sexta':{name:'Upper — Especialização',minutes:'5–7 min',full:['walk','circles','wall','external','retract','wrist'],express:['walk','wall','retract']}
+          };
+          function hp86MakePrep(day){return {protocol:1,day,mode:null,status:'pending',startedAt:null,endedAt:null,mainStartedAt:null,items:[]};}
+          function hp86Choose(p,mode,t=now()){
+           if(p.status!=='pending'||!HP86_ROUTINES[p.day]||!['full','express','external','skipped'].includes(mode))return false;
+           p.mode=mode;
+           if(mode==='external'||mode==='skipped'){p.status=mode;p.endedAt=t;p.mainStartedAt=t;return true;}
+           p.startedAt=t;p.status='active';p.items=HP86_ROUTINES[p.day][mode].map(id=>({id,...HP86_MOVES[id],...(id==='walk'&&mode==='express'?{sec:120}:{}),status:'pending',startedAt:null,endedAt:null,pausedAt:null,pausedMs:0}));return true;
+          }
+          function hp86Elapsed(item,t=now()){return item.startedAt==null?0:Math.max(0,(item.pausedAt??item.endedAt??t)-item.startedAt-(item.pausedMs||0));}
+          function hp86Mark(p,item,status,t=now()){
+           if(p.status!=='active'||item!==p.items.find(x=>x.status==='pending')||!['done','skipped'].includes(status))return false;
+           if(status==='done'&&item.sec&&hp86Elapsed(item,t)<item.sec*1000)return false;
+           if(item.pausedAt!=null){item.pausedMs+=(t-item.pausedAt);item.pausedAt=null;}item.endedAt=t;item.status=status;return true;
+          }
+          function hp86Finish(p,t=now()){
+           if(p.status!=='active')return false;
+           for(const item of p.items)if(item.status==='pending')hp86Mark(p,item,'skipped',t);
+           const n=p.items.filter(x=>x.status==='done').length;p.status=n===p.items.length?'completed':n?'partial':'skipped';p.endedAt=t;p.mainStartedAt=t;return true;
+          }
+          function hp86ValidPrep(p,day){if(!p||p.protocol!==1||p.day!==day||!HP86_ROUTINES[day]||!Array.isArray(p.items)||!['pending','active','completed','partial','external','skipped'].includes(p.status))return false;if(p.status==='pending')return p.mode===null&&p.items.length===0;if(['external','skipped'].includes(p.mode))return p.status===p.mode&&p.items.length===0;const ids=HP86_ROUTINES[day][p.mode];return Array.isArray(ids)&&ids.length===p.items.length&&ids.every((id,i)=>{const x=p.items[i];return x?.id===id&&['pending','done','skipped'].includes(x.status)&&typeof x.name==='string'&&typeof x.how==='string'&&(!x.sec||Number.isFinite(x.sec)&&x.sec>0);});}
+          const hp86Status={pending:'Por iniciar',active:'Em curso',completed:'Concluída',partial:'Parcial',external:'Realizada fora da aplicação (declarada)',skipped:'Ignorada'};
+          function hp86ReportLines(s){const p=s.preparation;if(!hp86ValidPrep(p,s.day))return ['PREPARAÇÃO PRÉ-TREINO','Sem registo (sessão antiga ou informação indisponível).'];const lines=['PREPARAÇÃO PRÉ-TREINO',`Protocolo: ${p.day} | modo: ${{full:'Completo',express:'Express',external:'Externo',skipped:'Ignorado'}[p.mode]||'Por escolher'}`,`Estado: ${s.endedAt!=null&&['active','pending'].includes(p.status)?'Interrompida':hp86Status[p.status]}`,`Movimentos concluídos: ${p.items.filter(x=>x.status==='done').length}/${p.items.length}${!p.items.length?' (sem movimentos registados na app)':''}`];if(p.startedAt!=null)lines.push(`Tempo de preparação (inclui pausas): ${formatDuration((p.endedAt??s.endedAt??now())-p.startedAt)}`);for(const x of p.items)lines.push(`- ${x.name}: ${x.status==='done'?'concluído':x.status==='skipped'?'saltado':'pendente'} | prescrito: ${x.sec?x.sec+' s':x.dose}`);if(p.mainStartedAt!=null)lines.push(`Duração desde início do treino principal: ${formatDuration((s.endedAt??now())-p.mainStartedAt)}`);lines.push('Preparação não contabilizada como séries ou volume de hipertrofia.');return lines;}
+          const hp86OldCreate=createSession;createSession=function(day){const s=hp86OldCreate(day);if(s&&HP86_ROUTINES[day]){s.preparation=hp86MakePrep(day);persist(true);}return s;};
+          const hp86OldReport=buildChatGPTReport;buildChatGPTReport=function(s){const txt=hp86OldReport(s);return txt.replace('\nPESO CORPORAL\n','\n'+hp86ReportLines(s).join('\n')+'\n\nPESO CORPORAL\n');};
+          const hp86OldValidate=validateBackupState;validateBackupState=function(s){const err=hp86OldValidate(s);if(err)return err;if(s.sessions.some(x=>x.preparation!=null&&!hp86ValidPrep(x.preparation,x.day)))return 'Registo de preparação inválido. Os dados atuais não foram substituídos.';return '';};
+          let hp86Tick=null;
+          function hp86Draw(s){
+           const root=document.getElementById('main-content'),p=s.preparation,r=HP86_ROUTINES[s.day];document.body.classList.remove('exercise-focus-mode');
+           const choose=p.status==='pending';const item=p.items.find(x=>x.status==='pending');const count=p.items.filter(x=>x.status==='done').length;
+           root.innerHTML=`<section class="hp86-prep"><div class="hp86-kicker">REDLINE / PREPARE</div><h1>PREPARE<span>.</span></h1><p class="muted">${esc(r.name)} · ${esc(r.minutes)}</p><p class="small muted">Aquecimento leve e mobilidade, sem fadiga. Não forces amplitudes nem continues com dor.</p>${choose?`<div class="hp86-modes"><button class="primary" data-prep-mode="full">Completo · ${esc(r.minutes)}</button><button class="secondary" data-prep-mode="express">Express · 3–5 min</button><button class="ghost" data-prep-mode="external">Já aqueci fora da app</button><button class="ghost" data-prep-mode="skipped">Saltar preparação</button></div><div class="hp86-steps">${r.full.map((id,i)=>`<div><span>${String(i+1).padStart(2,'0')}</span><strong>${esc(HP86_MOVES[id].name)}</strong><small>${HP86_MOVES[id].sec?HP86_MOVES[id].sec/60+' min':esc(HP86_MOVES[id].dose)}</small></div>`).join('')}</div>`:`<div class="hp86-progress"><span>${count}/${p.items.length} concluídos</span><span>${p.mode==='full'?'COMPLETO':'EXPRESS'}</span></div><div class="progress-line"><span style="width:${p.items.length?100*p.items.filter(x=>x.status!=='pending').length/p.items.length:0}%"></span></div>${item?`<article class="hp86-move"><div class="hp86-kicker">${esc(item.kind)}</div><h2>${esc(item.name)}</h2>${item.sec?`<div id="hp86-timer" class="hp86-timer">${secondsToClock(Math.max(0,item.sec-hp86Elapsed(item)/1000))}</div><button class="secondary" id="hp86-timer-action">${item.startedAt==null?'Iniciar':item.pausedAt!=null?'Continuar':'Pausar'}</button>`:`<div class="hp86-dose">${esc(item.dose)}</div>`}<p>${esc(item.how)}</p>${item.query?`<a class="hp86-video" href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.query)}" target="_blank" rel="noopener noreferrer">Ver demonstrações no YouTube ↗</a>`:''}<div class="btn-row"><button class="primary" id="hp86-done" ${item.sec&&hp86Elapsed(item)<item.sec*1000?'disabled':''}>Concluir movimento</button><button class="ghost" id="hp86-skip">Saltar</button></div></article>`:`<article class="hp86-move"><h2>Preparação terminada</h2><p>${count} de ${p.items.length} movimentos concluídos.</p></article>`}<div class="hp86-steps">${p.items.map(x=>`<div><span>${x.status==='done'?'✓':x.status==='skipped'?'—':'○'}</span><strong>${esc(x.name)}</strong><small>${x.status==='done'?'Feito':x.status==='skipped'?'Saltado':'Pendente'}</small></div>`).join('')}</div><button class="${item?'secondary':'primary'}" id="hp86-train">${item?'Terminar preparação mais cedo':'Iniciar treino principal'}</button>`}<div class="hp86-tip"><b>A seguir: séries de aproximação</b><p>Primeiro movimento pesado (${esc(s.exercises?.[0]?.name||'primeiro exercício ativo')}): como referência, 1 série leve de 6–10 reps (cerca de 40–60% da carga de trabalho) e, se necessário, 1 série de 3–5 reps (cerca de 70–80%). Percentagens aproximadas; usa cargas disponíveis e confortáveis. Descansa até recuperares. Aproveita os aquecimentos já previstos no plano, sem duplicar. Nos exercícios seguintes, uma série leve pode bastar; não é preciso acrescentar aquecimento a todos. Não se altera nenhuma carga ou série automaticamente.</p></div></section>`;
+           root.querySelectorAll('[data-prep-mode]').forEach(b=>b.onclick=()=>{if(hp86Choose(p,b.dataset.prepMode)){persist(true);render();}});
+           root.querySelector('#hp86-timer-action')?.addEventListener('click',()=>{const t=now();if(item.startedAt==null)item.startedAt=t;else if(item.pausedAt!=null){item.pausedMs+=t-item.pausedAt;item.pausedAt=null;}else item.pausedAt=t;persist(true);hp86Draw(s);});
+           root.querySelector('#hp86-done')?.addEventListener('click',()=>{if(hp86Mark(p,item,'done')){if(item.sec)playSound('set');persist(true);hp86Draw(s);}});
+           root.querySelector('#hp86-skip')?.addEventListener('click',()=>{if(hp86Mark(p,item,'skipped')){persist(true);hp86Draw(s);}});
+           root.querySelector('#hp86-train')?.addEventListener('click',()=>{const finish=()=>{if(hp86Finish(p)){persist(true);render();}};if(item)openConfirm('Terminar preparação','Os movimentos pendentes ficarão registados como saltados.',finish);else finish();});
+           clearInterval(hp86Tick);if(item?.sec){let signalled=false;hp86Tick=setInterval(()=>{const el=document.getElementById('hp86-timer'),button=document.getElementById('hp86-done');if(!el||!button){clearInterval(hp86Tick);return;}const rem=Math.max(0,item.sec-hp86Elapsed(item)/1000);el.textContent=secondsToClock(Math.ceil(rem));button.disabled=rem>0;if(rem===0&&!signalled){signalled=true;playSound('rest');}},250);}
+          }
+          const hp86OldWorkout=renderWorkout;renderWorkout=function(){clearInterval(hp86Tick);const s=activeSession();if(s&&hp86ValidPrep(s.preparation,s.day)&&['pending','active'].includes(s.preparation.status)){hp86Draw(s);return;}hp86OldWorkout();};
+          // Optional flexibility library, without registering any new workout or compulsory fields.
+          const HP86_STRETCHES=[['Quadríceps','Em pé, com apoio, aproxima o calcanhar da nádega; joelhos próximos.','standing quadriceps stretch'],['Posteriores','Deitado, eleva uma perna apoiada por toalha, sem forçar o joelho.','supine hamstring stretch towel'],['Flexores da anca','Em passada apoiada, desloca ligeiramente a bacia para a frente sem arquear a lombar.','standing hip flexor stretch'],['Gémeos','Mãos na parede, perna de trás estendida e calcanhar apoiado.','wall calf stretch'],['Adutores','Desloca o peso para um lado com os pés afastados numa amplitude confortável.','standing adductor stretch'],['Peitoral','Antebraço apoiado numa ombreira, dá um passo suave em frente; ombro confortável.','doorway chest stretch'],['Dorsais','Mãos num apoio estável, leva a anca para trás e baixa suavemente o tronco.','lat stretch hands on bench'],['Antebraços','Braço à frente, mobiliza suavemente o punho com a outra mão, sem forçar.','wrist flexor extensor stretch']];
+          function hp86Library(){modal(`<button class="modal-close" data-close>×</button><h3>Mobilidade opcional</h3><p class="small muted">Após o treino ou noutra altura. 20–30 s por lado, 1–2 vezes, sem dor. Não é obrigatório para concluir o treino.</p><div class="preview-list">${HP86_STRETCHES.map(x=>`<div class="preview-item"><strong>${esc(x[0])}</strong><p class="small">${esc(x[1])}</p><a class="hp86-video" href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[2])}" target="_blank" rel="noopener noreferrer">Demonstrações ↗</a></div>`).join('')}</div>`);}
+          const hp86OldMore=renderMore;renderMore=function(){hp86OldMore();const root=document.getElementById('main-content'),card=document.createElement('div');card.className='card';card.innerHTML='<h3 class="card-title">PREPARE</h3><p class="small muted">Alongamentos opcionais para flexibilidade.</p><button class="secondary" id="hp86-library">Biblioteca de mobilidade</button>';root.prepend(card);card.querySelector('button').onclick=hp86Library;};
+          HP86_JS
+          cat > /tmp/hp86-prepare.css <<'HP86_CSS'
+          /* REDLINE 8.6: PREPARE, deliberately shares the existing visual language. */
+          .hp86-prep{max-width:620px;margin:8px auto 20px;padding:10px 4px 22px;display:grid;gap:14px}.hp86-prep h1{font-size:clamp(38px,12vw,62px);letter-spacing:-.065em;line-height:.92;margin:0;color:#f6f6f7}.hp86-prep h1 span{color:#ff4756}.hp86-prep p{margin:0;line-height:1.5}.hp86-kicker{font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:900;color:#ff6875}.hp86-modes{display:grid;gap:9px}.hp86-modes button,.hp86-prep button{min-height:46px}.hp86-prep button:disabled{opacity:.42;cursor:default}.hp86-progress{display:flex;justify-content:space-between;color:#a5a5ad;font-size:12px;font-weight:750}.hp86-move{border:1px solid #6d2634;background:radial-gradient(ellipse at right top,#43121e 0%,transparent 65%),#121214;border-radius:26px;padding:20px;display:grid;gap:14px;box-shadow:0 15px 35px #0005}.hp86-move h2{font-size:24px;letter-spacing:-.035em;margin:0}.hp86-move p{color:#dddde2}.hp86-timer{font-size:clamp(48px,16vw,72px);font-weight:900;letter-spacing:-.055em;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}.hp86-dose{font-size:29px;font-weight:900;color:#ff6472}.hp86-steps{display:grid;gap:5px}.hp86-steps>div{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:9px;background:#151517;border:1px solid #29292d;border-radius:12px;padding:12px 10px}.hp86-steps>div>span{color:#ff6370;font-weight:900;font-size:12px}.hp86-steps strong{font-size:13px;line-height:1.35}.hp86-steps small{font-size:11px;color:#b1b1ba;text-align:right}.hp86-video{color:#ff7b86;text-decoration:underline;font-size:14px;line-height:1.5;padding:6px 0}.hp86-tip{border-left:2px solid #b8243c;padding:9px 12px;background:#171417;border-radius:0 12px 12px 0;color:#bfc0c7;font-size:13px}.hp86-tip b{color:#fff;display:block;margin-bottom:5px}.hero-emblem,.hero-emblem svg,.hero-emblem-ring,.start-arrow,.section-badge,.preview-index,.exercise-index,.focus-step i{--orange:#f43b49;--orange-2:#ff626c}.brand-crown,.hero-emblem{filter:drop-shadow(0 0 12px #d7193240)!important}.hero-emblem svg{stroke:#ff6975!important}.hero-emblem-ring{border-color:#b32b4055!important}.hp86-move .btn-row>*{min-width:100px}.hp86-prep .hp86-move{animation:hp86Enter .24s ease-out both}@keyframes hp86Enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.hp86-prep .hp86-move{animation:none!important}}
+          HP86_CSS
+          cat > /tmp/hp86-test.js <<'HP86_TEST'
+          const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+          const sandbox={assert,console,now:()=>1000000,formatDuration:t=>String(t),state:{sessions:[]},createSession:()=>{},buildChatGPTReport:()=>'',validateBackupState:()=>'',renderWorkout:()=>{},renderMore:()=>{}};
+          const tests=`
+          for(const d of Object.keys(HP86_ROUTINES)){
+           for(const mode of ['full','express']){const p=hp86MakePrep(d);assert(hp86ValidPrep(p,d));assert(hp86Choose(p,mode,1000));assert(hp86ValidPrep(p,d));assert(!hp86Choose(p,'external'));const first=p.items[0];assert.equal(first.sec,mode==='express'?120:180);assert(!hp86Mark(p,first,'done',2000));first.startedAt=1000;first.pausedAt=2000;assert.equal(hp86Elapsed(first,8000),1000);first.pausedMs=6000;first.pausedAt=null;assert(hp86Mark(p,first,'done',1000+6000+first.sec*1000));assert(!hp86Mark(p,first,'done',200000));for(const item of p.items.slice(1))assert(hp86Mark(p,item,'done',300000));assert(hp86Finish(p,301000));assert.equal(p.status,'completed');assert(hp86ValidPrep(JSON.parse(JSON.stringify(p)),d));assert(!hp86Finish(p));}
+           for(const mode of ['external','skipped']){const p=hp86MakePrep(d);assert(hp86Choose(p,mode,10));assert.equal(p.status,mode);assert.equal(p.items.length,0);assert(hp86ValidPrep(p,d));}
+           const p=hp86MakePrep(d);hp86Choose(p,'full',100);hp86Mark(p,p.items[0],'skipped',200);hp86Mark(p,p.items[1],'done',300);hp86Finish(p,500);assert.equal(p.status,'partial');assert.equal(p.items.filter(x=>x.status==='done').length,1);assert.equal(p.items.filter(x=>x.status==='skipped').length,p.items.length-1);assert(hp86ReportLines({day:d,preparation:p,endedAt:700}).join(' ').includes('Parcial'));assert(hp86ValidPrep(p,d));
+           const q=hp86MakePrep(d);hp86Choose(q,'express');hp86Finish(q);assert.equal(q.status,'skipped');assert(hp86ValidPrep(q,d));q.items[0].id='invalid';assert(!hp86ValidPrep(q,d));
+          }
+          assert(hp86ReportLines({day:'Segunda'}).join(' ').includes('Sem registo'));
+          assert.equal(validateBackupState({sessions:[{day:'Segunda'}]}),'');assert(validateBackupState({sessions:[{day:'Segunda',preparation:{}}]}));
+          console.log('PREPARE: cinco protocolos, modos, temporizador, pausa, conclusão, salto, serialização e compatibilidade com sessões antigas OK.');`;
+          vm.runInNewContext(fs.readFileSync(process.argv[2]||'/tmp/hp86-prepare.js','utf8')+'\n'+tests,sandbox);
+          HP86_TEST
           cat > /tmp/hp85-upgrade.py <<'HP85_PY'
           from pathlib import Path
           import hashlib, re, json, math, struct, zlib, binascii, subprocess
@@ -341,7 +430,7 @@ jobs:
               global html
               assert html.count(old)==1, f'Âncora inesperada: {old[:100]}'
               html=html.replace(old,new,1)
-          replace_once("const VERSION = '8.4.0'", "const VERSION = '8.5.0'")
+          replace_once("const VERSION = '8.4.0'", "const VERSION = '8.6.0'")
           replace_once('let state = loadState();','let hp85FreshState=false;\nlet state = loadState();')
           replace_once('    if(migrated)return migrated;\n    return initialState();','    if(migrated)return migrated;\n    hp85FreshState=true;return initialState();')
           replace_once('rotateSnapshot();state=draft;currentSessionId=null;persist(true);','rotateSnapshot();state=draft;hp85FreshState=false;hp85RestoreActive();persist(true);')
@@ -354,25 +443,41 @@ jobs:
           # Fix legacy importer which silently imported weight history only; do not pretend old-format history is restored.
           replace_once("else if(obj.type==='hipertrofia-pro-backup'){incoming=convertV6Backup(obj);}","else if(obj.type==='hipertrofia-pro-backup'){toast('Backup antigo: conversão integral não suportada. Abre a versão anterior e exporta um backup schema 7.');return;}")
           # On PWA the bridge handles wake lock; no native Timer/Shortcuts integration.
-          replace_once('setupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();',Path('/tmp/hp85-redline.js').read_text(encoding='utf-8')+'\nsetupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();')
-          # Map brand accents in existing CSS, preserving actual status colors and body-map palette.
-          # The last layer below overrides prominent controls. Only the RGB orange accent family is transformed.
-          def recolor(m):
-              r,g,b=map(int,m.group(2,3,4))
-              if r>=225 and 65<=g<=165 and b<=100 and r-g>=65 and g>b+15:
-                  return f'{m.group(1)}({r},{max(25,min(75,round(g*.42)))},{max(42,min(90,round(g*.47)))}{m.group(5)}'
-              return m.group(0)
+          replace_once('setupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();',Path('/tmp/hp85-redline.js').read_text(encoding='utf-8')+'\n'+Path('/tmp/hp86-prepare.js').read_text(encoding='utf-8')+'\nsetupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();')
+          # Apply to original CSS only, preserving semantic blocks, warnings and anatomical colors.
+          import colorsys
+          def hp86_brand_rgb(r,g,b):
+              h,l,s=colorsys.rgb_to_hls(r/255,g/255,b/255)
+              if s<.22 or not (0.025 <= h <= .145) or r-g<9 or g-b<4:return None
+              rr,gg,bb=colorsys.hls_to_rgb(352/360,l,min(s,.91))
+              return tuple(round(x*255) for x in (rr,gg,bb))
+          def hp86_hex(m):
+              v=m.group(1); raw=''.join(c*2 for c in v) if len(v) in (3,4) else v
+              n=hp86_brand_rgb(*[int(raw[i:i+2],16) for i in (0,2,4)])
+              return '#'+''.join(f'{x:02x}' for x in n)+raw[6:] if n else m.group(0)
+          def hp86_rgb(m):
+              n=hp86_brand_rgb(*map(int,m.group(2,3,4)))
+              return f'{m.group(1)}({n[0]},{n[1]},{n[2]}{m.group(5)})' if n else m.group(0)
+          def hp86_colors(v):
+              v=re.sub(r'#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])',hp86_hex,v)
+              return re.sub(r'(rgba?)\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)([^)]*)\)',hp86_rgb,v)
+          def hp86_css_rule(m):
+              selector,body=m.groups()
+              if re.search(r'body.?map|anatomy|muscle|warning|warmup|\.defer|\.skip|\.rest-time\.over|\.status-(?:pill|dot).*?(?:done|defer|skip)|\.banner\.good',selector,re.I):return m.group(0)
+              parts=body.split(';')
+              body=';'.join(x if re.match(r'\s*--(?:amber|green|red|lime)\s*:',x) else hp86_colors(x) for x in parts)
+              return selector+'{'+body+'}'
           def style_transform(m):
-              v=m.group(1)
-              v=re.sub(r'(rgba?)\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)([^)]*\))',recolor,v)
-              return '<style>'+v+'</style>'
+              return '<style>'+re.sub(r'([^{}]+)\{([^{}]*)\}',hp86_css_rule,m.group(1))+'</style>'
           html=re.sub(r'<style>(.*?)</style>',style_transform,html,flags=re.S)
-          replace_once('</head>','<style id="hp85-redline">\n'+Path('/tmp/hp85-redline.css').read_text(encoding='utf-8')+'\n</style>\n</head>')
+          # This is the hard-coded orange flash in the JS animation, not the muscle map.
+          html=html.replace('rgba(255,112,35,','rgba(239,48,67,')
+          replace_once('</head>','<style id="hp85-redline">\n'+Path('/tmp/hp85-redline.css').read_text(encoding='utf-8')+'\n'+Path('/tmp/hp86-prepare.css').read_text(encoding='utf-8')+'\n</style>\n</head>')
           # Retain application URL, origin and installation identity.
           html=html.replace('name="theme-color" content="#050505"','name="theme-color" content="#080809"')
           assert "const SCHEMA = 7" in html and "const KEY = 'hipertrofia_pro_v7_state'" in html
           assert "const SNAP_PREFIX = 'hipertrofia_pro_v7_snapshot_'" in html and "const PATCH_SCHEMA = 7" in html
-          assert "const VERSION = '8.5.0'" in html
+          assert "const VERSION = '8.6.0'" in html
           assert html.count('function hp85Report(s)')==1
           p.write_text(html,encoding='utf-8')
           # All inline JavaScript blocks checked with Node; no publish on syntax failure.
@@ -456,6 +561,19 @@ jobs:
             await checkFixture();
             console.log('REDLINE: plano fictício importado e preservado após recarregar.');
             await page.locator('[data-day="Segunda"]').click();await page.locator('#start-workout').click();
+            await page.locator('[data-prep-mode="express"]').click();
+            await page.locator('#hp86-timer-action').click();
+            await page.locator('#hp86-timer-action').click();
+            assert(await page.locator('#hp86-done').isDisabled());
+            await page.reload({waitUntil:'load'});
+            assert.equal(await page.locator('#hp86-timer-action').innerText(),'Continuar');
+            await page.locator('#hp86-skip').click();
+            await page.locator('#hp86-done').click();await page.locator('#hp86-done').click();
+            await page.locator('#hp86-train').click();
+            const prep=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).sessions[0].preparation,key);
+            assert.equal(prep.status,'partial');assert.equal(prep.items.filter(x=>x.status==='done').length,2);
+            assert.equal(prep.items.filter(x=>x.status==='skipped').length,1);
+            console.log('PREPARE: pausa, recarga, salto, conclusão e transição OK.');
             assert.equal(await page.locator('.set-row').count(),2,'Treino fictício: exatamente duas séries e nenhum aquecimento');
             const row=page.locator('.set-row').first();const weight=row.locator('input[data-field="weight"]'),reps=row.locator('input[data-field="reps"]');
             await weight.fill('30');assert(Number.parseFloat(await weight.evaluate(e=>getComputedStyle(e).fontSize))>=16);assert.equal(await weight.getAttribute('enterkeyhint'),'next');await weight.press('Enter');assert(await reps.evaluate(e=>e===document.activeElement));await reps.fill('12');await reps.press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets[0].done),key);
@@ -463,10 +581,10 @@ jobs:
             await page.reload({waitUntil:'load'});assert.equal(await page.locator('.set-check.done').count(),1);console.log('REDLINE: primeira série preservada após recarregar.');
             await page.locator('#import-file').setInputFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});await page.locator('#confirm-yes').click();assert.equal(await page.locator('.set-check.done').count(),1);assert.equal(await page.locator('.set-row').count(),2);console.log('REDLINE: sessão ativa restaurada do backup.');
             const next=page.locator('.set-row').nth(1);await next.locator('input[data-field="weight"]').fill('30');await next.locator('input[data-field="reps"]').fill('12');await next.locator('input[data-field="reps"]').press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets.every(x=>x.done)),key);
-            if(await page.locator('#focus-session-overview').count())await page.locator('#focus-session-overview').click();await page.locator('#finish-session').click();await page.locator('#finish-confirm').click();await page.getByText('Ver / partilhar relatório',{exact:true}).click();const text=await page.locator('.hp85-report-text').inputValue();assert(text.includes('Versão geradora: 8.5.0'));assert(text.includes('Séries de trabalho: 2/2'));assert(text.includes('1440 kg·reps'));assert(text.includes('ID: mon-smith'));assert(text.includes('PESO CORPORAL'));assert(text.includes('66 kg'));assert(text.includes('65 kg'));await page.locator('.modal-close').click();
+            if(await page.locator('#focus-session-overview').count())await page.locator('#focus-session-overview').click();await page.locator('#finish-session').click();await page.locator('#finish-confirm').click();await page.getByText('Ver / partilhar relatório',{exact:true}).click();const text=await page.locator('.hp85-report-text').inputValue();assert(text.includes('Versão geradora: 8.6.0'));assert(text.includes('PREPARAÇÃO PRÉ-TREINO'));assert(text.includes('Estado: Parcial'));assert(text.includes('Movimentos concluídos: 2/3'));assert(text.includes('Séries de trabalho: 2/2'));assert(text.includes('1440 kg·reps'));assert(text.includes('ID: mon-smith'));assert(text.includes('PESO CORPORAL'));assert(text.includes('66 kg'));assert(text.includes('65 kg'));await page.locator('.modal-close').click();
             await page.locator('[data-view="progress"]').click();await page.locator('#hp85-weight-history').click();assert.equal(await page.locator('.hp85-weight-row').count(),2);await page.locator('.modal-close').click();
             await page.locator('[data-view="history"]').click();await page.getByText('Central de relatórios',{exact:true}).click();assert.equal(await page.locator('.hp85-report-item').count(),1);
-            const s=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(s.schema,7);assert.equal(s.plan.revision,'test-redline-preserve');assert.equal(s.sessions.length,1);assert.equal(s.sessions[0].status,'completed');assert.equal(s.weightHistory.length,2);assert.deepEqual(errors,[]);
+            const s=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(s.schema,7);assert.equal(s.plan.revision,'test-redline-preserve');assert.equal(s.sessions.length,1);assert.equal(s.sessions[0].status,'completed');assert.equal(s.sessions[0].preparation.status,'partial');assert.equal(s.weightHistory.length,2);assert.deepEqual(errors,[]);
             console.log('REDLINE: teste Chromium de registo, recuperação, relatórios, histórico e preservação OK.');
             } catch(error) {
               console.error('REDLINE: diagnóstico da falha (apenas dados fictícios)', JSON.stringify(await page.evaluate(k=>{const st=JSON.parse(localStorage.getItem(k)||'null');return {revision:st?.plan?.revision,activeSessionId:st?.activeSessionId,sessions:st?.sessions?.map(s=>({status:s.status,exercises:s.exercises.map(e=>({id:e.exerciseId,sets:e.sets.map(x=>({type:x.type,done:x.done,weight:x.weight,reps:x.reps}))}))})),modal:document.querySelector('.modal')?.innerText,toasts:document.querySelector('#toast-root')?.innerText};},key).catch(()=>null)));
@@ -479,6 +597,7 @@ jobs:
           node --check pwa_dist/sw.js
           node --check pwa_dist/pwa-bridge.js
           node /tmp/hp85-test-unit.js /tmp/hp85-redline.js
+          node /tmp/hp86-test.js /tmp/hp86-prepare.js
       - name: Teste de regressao em Chromium (dados ficticios)
         shell: bash
         run: |
@@ -496,10 +615,10 @@ jobs:
           if [ "$READY" -ne 1 ]; then cat /tmp/hp85-http.log; echo 'Servidor local não arrancou.'; exit 1; fi
           node /tmp/hp85-test-browser.cjs
       - name: Guardar pre-visualizacao da interface (sem videos)
-        if: github.ref == 'refs/heads/redline-v85-preview'
+        if: github.ref == 'refs/heads/redline-v86-preview'
         uses: actions/upload-artifact@v4
         with:
-          name: hipertrofia-pro-redline-preview
+          name: hipertrofia-pro-redline-86-preview
           path: |
             pwa_dist/index.html
             pwa_dist/pwa-bridge.js
