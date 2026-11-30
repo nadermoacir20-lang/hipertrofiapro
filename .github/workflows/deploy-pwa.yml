@@ -1,7 +1,7 @@
-name: Hipertrofia Pro - publicar PWA gratuita
+name: Hipertrofia Pro - REDLINE 8.5 (validar e publicar)
 on:
   push:
-    branches: [main]
+    branches: [main, redline-v85-preview]
     paths:
       - 'app/src/main/assets/www/**'
       - 'app/src/main/assets/videos/**'
@@ -87,14 +87,14 @@ jobs:
           cat > /tmp/sw.js <<'HIPERTROFIA_SW_JS'
           'use strict';
           const BUILD='__BUILD__';
-          const SHELL='hp-v84-shell-'+BUILD;
+          const SHELL='hp-v85-shell-'+BUILD;
           const VIDEO='hipertrofia-v84-videos-offline';
           const CORE=['./','./index.html','./pwa-bridge.js','./video-map.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./vendor/body-muscles.umd.min.js'];
           self.addEventListener('install',event=>{
-            event.waitUntil(caches.open(SHELL).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));
+            event.waitUntil(caches.open(SHELL).then(c=>c.addAll(CORE.map(path=>new Request(path,{cache:'reload'})))));
           });
           self.addEventListener('activate',event=>{
-            event.waitUntil(Promise.all([caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('hp-v84-shell-')&&k!==SHELL).map(k=>caches.delete(k)))),self.clients.claim()]));
+            event.waitUntil(Promise.all([caches.keys().then(ks=>Promise.all(ks.filter(k=>(k.startsWith('hp-v84-shell-')||k.startsWith('hp-v85-shell-'))&&k!==SHELL).map(k=>caches.delete(k)))),self.clients.claim()]));
           });
           async function videoResponse(req){
             const cache=await caches.open(VIDEO);
@@ -119,7 +119,7 @@ jobs:
             if(u.origin!==self.location.origin)return;
             if(u.pathname.includes('/videos/')){event.respondWith(videoResponse(event.request));return;}
             if(event.request.mode==='navigate'||CORE.some(x=>x!=='./'&&u.pathname.endsWith(x.replace(/^\.\//,'')))){
-              event.respondWith(caches.open(SHELL).then(async c=>{const cached=await c.match(event.request,{ignoreSearch:true});if(cached)return cached;try{return await fetch(event.request)}catch{return (await c.match('./index.html'))||Response.error()}}));
+              event.respondWith(caches.open(SHELL).then(async c=>{const cached=await c.match(event.request,{ignoreSearch:true});if(cached)return cached;try{return await fetch(event.request)}catch{return event.request.mode==='navigate'?((await c.match('./index.html'))||Response.error()):Response.error()}}));
             }
           });
           HIPERTROFIA_SW_JS
@@ -241,13 +241,266 @@ jobs:
           cp /tmp/pwa-bridge.js pwa_dist/pwa-bridge.js
           sed "s/__BUILD__/${GITHUB_SHA:0:12}/g" /tmp/sw.js > pwa_dist/sw.js
           test -s pwa_dist/index.html && test -s pwa_dist/video-map.js && test -s pwa_dist/sw.js
+          cat > /tmp/hp85-redline.js <<'HP85_JS'
+          /* REDLINE 8.5: injected inside the original IIFE, before setupNav/setupGlobal. */
+          function hp85Work(e){return (e.sets||[]).filter(x=>x.type==='work'&&x.done);}
+          function hp85Reps(e,x){const n=v=>{const a=Number(v);return Number.isFinite(a)&&a>0?a:0;};return e.unilateral?n(x.repsLeft)+n(x.repsRight):n(x.reps);}
+          function hp85SetVolume(e,x){if(e.loadMode==='bodyweight')return 0;const n=parseNumber(x.weight);if(n===null||!Number.isFinite(n)||n<0)return 0;const bilateral=['perSide','twoDumbbells'].includes(e.loadMode);return n*hp85Reps(e,x)*(bilateral&&!e.unilateral?2:1);}
+          exerciseScore=function(e){const w=hp85Work(e);return w.length?w.reduce((a,x)=>a+hp85SetVolume(e,x),0):null;};
+          sessionStats=function(s){let volume=0,workSets=0;for(const e of s.exercises||[]){const w=hp85Work(e);workSets+=w.length;volume+=w.reduce((a,x)=>a+hp85SetVolume(e,x),0);}return {volume,workSets};};
+          compactExerciseResult=function(e){const w=hp85Work(e);return w.length?w.map(x=>`${fmtLoad(x.weight,e.loadMode)} × ${e.unilateral?`E ${x.repsLeft||'?'} / D ${x.repsRight||'?'}`:x.reps||'?'}`).join(' · '):'sem séries concluídas';};
+          function hp85Weights(date='9999-12-31'){return (state.weightHistory||[]).filter(w=>/^\d{4}-\d{2}-\d{2}$/.test(w.date||'')&&w.date<=date&&Number.isFinite(Number(w.weight))&&Number(w.weight)>0).slice().sort((a,b)=>a.date.localeCompare(b.date));}
+          function hp85WeightLine(w){return `${w.date}: ${displayNum(Number(w.weight))} kg`;}
+          function hp85Delta(a,b){const d=Math.round((Number(a.weight)-Number(b.weight))*100)/100;return `${d>0?'+':''}${displayNum(d)} kg (${b.date} → ${a.date})`;}
+          function hp85WeightContext(date){const w=hp85Weights(date),last=w.at(-1),today=w.find(x=>x.date===date);const out=['PESO CORPORAL',`Pesagem no dia: ${today?hp85WeightLine(today):'não registada'}`,`Última pesagem até esta data: ${last?hp85WeightLine(last):'sem registo'}`];if(w.length>=2)out.push('Variação entre as duas últimas: '+hp85Delta(last,w.at(-2)));if(last){for(const days of [7,30]){const cutoff=dateFromISO(last.date);cutoff.setDate(cutoff.getDate()-days);const base=w.filter(x=>x.date<=isoDate(cutoff)).at(-1);out.push(`Variação face a ${days} dias (ou registo anterior): ${base?hp85Delta(last,base):'dados insuficientes'}`);}}out.push('Pesagens recentes: '+(w.slice(-6).map(hp85WeightLine).join(' | ')||'nenhuma'));return out;}
+          function hp85Prior(s,e,limit=3){return state.sessions.filter(t=>t.id!==s.id&&['completed','incomplete'].includes(t.status)&&(t.date<s.date||(t.date===s.date&&Number(t.startedAt||0)<Number(s.startedAt||0)))).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.startedAt||0)-Number(a.startedAt||0)).flatMap(t=>{const x=(t.exercises||[]).find(y=>y.exerciseId===e.exerciseId);return x?[{session:t,exercise:x}]:[];}).slice(0,limit);}
+          function hp85Signature(e){return hp85Work(e).map(x=>`${String(x.weight??'')}:${e.unilateral?`${x.repsLeft}/${x.repsRight}`:x.reps}`).join('|');}
+          function hp85Comparable(e){return e.status==='completed'&&hp85Work(e).length>0&&hp85Work(e).length===(e.sets||[]).filter(x=>x.type==='work').length;}
+          function hp85Flags(entries){const es=entries.map(x=>x.exercise).filter(hp85Comparable);if(es.length<3||es.length!==entries.length)return '';const a=es[0],n=hp85Work(a).length;if(!es.every(e=>e.name===a.name&&e.loadMode===a.loadMode&&!!e.unilateral===!!a.unilateral&&hp85Work(e).length===n))return '';if(es.every(e=>hp85Signature(e)===hp85Signature(a)))return `Carga e repetições iguais em ${es.length} sessões comparáveis; não significa ausência de hipertrofia.`;const weights=hp85Work(a).map(x=>String(x.weight??''));if(es.every(e=>hp85Work(e).every((x,i)=>String(x.weight??'')===weights[i]))){const reps=es.map(e=>hp85Work(e).reduce((v,x)=>v+hp85Reps(e,x),0));if(reps.every((x,i)=>!i||x<reps[i-1]))return 'Repetições em queda em sessões de carga e séries iguais; rever contexto.';}return '';}
+          performanceFlags=function(){const out=[];for(const ex of uniqueExercisesFromPlan()){const entries=lastSessionsForExercise(ex.id,null,4).reverse(),msg=hp85Flags(entries);if(msg)out.push({name:ex.name,text:msg});}return out.slice(0,8);};
+          function hp85Rest(e,x,i){if(!x.restStartedAt||!x.restEndedAt)return '';const ms=Math.max(0,x.restEndedAt-x.restStartedAt-(x.restPausedMs||0));const source=x.restEndSource||'desconhecida';const same=(e.sets||[]).slice(i+1).some(y=>y.done);const label=source==='next-set-completed'?'intervalo até confirmação seguinte (inclui possível execução)':source==='manual'?(same?'descanso terminado manualmente':'transição/descanso terminado manualmente'):`intervalo registado (${source})`;return ` | ${label}: ${secondsToClock(ms/1000)}${x.restPausedMs?` | pausa descontada: ${secondsToClock(x.restPausedMs/1000)}`:''}`;}
+          function hp85Report(s){const stats=sessionStats(s),es=s.exercises||[],planned=es.reduce((a,e)=>a+(e.sets||[]).filter(x=>x.type==='work').length,0),week=weekRange(dateFromISO(s.date));const ws=state.sessions.filter(t=>t.date>=week.start&&t.date<=s.date&&['completed','incomplete'].includes(t.status)&&(t.date<s.date||Number(t.startedAt||0)<=Number(s.startedAt||0)));const weekDone=ws.reduce((a,t)=>a+sessionStats(t).workSets,0);const planNow=DAYS.map(d=>`${d}: ${activePlanExercises(d).reduce((a,e)=>a+Number(e.sets||0),0)}`).join(' | ');const lines=['HIPERTROFIA PRO — RELATÓRIO DE TREINO',`Versão geradora: ${VERSION}`,`Schema: ${SCHEMA} | revisão do plano da sessão: ${s.planRevision||'desconhecida'}`,`Data: ${s.date} (${s.day})`,`Treino: ${s.title||s.day}`,`Estado: ${statusText(s)}`,`Duração: ${formatDuration((s.endedAt||now())-(s.startedAt||now()))}`,`Séries de trabalho: ${stats.workSets}/${planned}`,`Volume externo estimado: ${Math.round(stats.volume)} kg·reps (exclui peso corporal e resistência não registada)`,...(s.editedAfterFinish?['Registo corrigido após conclusão.']:[]),...(previousGapText(s)?[previousGapText(s)]:[]),...(s.sessionNote?[`Observação geral da sessão: ${s.sessionNote}`]:[]),'',...hp85WeightContext(s.date),'','CONTEXTO SEMANAL',`Sessões encerradas até este treino: ${ws.length} | séries de trabalho registadas: ${weekDone}`,`Plano atualmente guardado (não é fotografia histórica): ${planNow}`,`Revisão atual: ${state.plan.revision||'desconhecida'}`];const changes=(state.planHistory||[]).filter(h=>Number(h.at||0)<=Number(s.startedAt||0)).slice(0,5);if(changes.length)lines.push('Últimas alterações anteriores à sessão: '+changes.map(h=>`${isoDate(new Date(h.at))}: ${h.label}`).join(' | '));if(s.manualPlanChangesAtStart?.length)lines.push('Alterações manuais antes da sessão: '+s.manualPlanChangesAtStart.map(h=>h.label).join(' | '));lines.push('');for(const [i,e] of es.entries()){const w=hp85Work(e),sets=e.sets||[];lines.push(`${i+1}. ${e.name}`,`ID: ${e.exerciseId||'desconhecido'} | modo de carga: ${e.loadMode||'desconhecido'}${e.unilateral?' | unilateral':''}`,`Estado: ${e.status}`,`Alvo na sessão: ${fmtLoad(e.targetWeight,e.loadMode,true)} | ${e.targetReps||'reps livres'} | ${sets.filter(x=>x.type==='work').length} séries | descanso ${e.rest??'—'}s`,`Séries de trabalho concluídas: ${w.length} | volume externo: ${Math.round(exerciseVolume(e))} kg·reps`);if(e.skipReason)lines.push('Motivo de salto: '+e.skipReason);for(const [j,x] of sets.entries()){lines.push(`- ${x.type==='warmup'?'Aquecimento':'Série'} ${x.index}: ${x.done?fmtLoad(x.weight,e.loadMode)+' | '+(e.unilateral?`E ${x.repsLeft||'—'} / D ${x.repsRight||'—'}`:`${x.reps||'—'} reps`):'não concluída'}${hp85Rest(e,x,j)}${x.note?' | nota: '+x.note:''}`);}if(e.generalNote)lines.push('Observação do exercício: '+e.generalNote);if(e.planNotes)lines.push('Nota do plano à data: '+e.planNotes);const prev=hp85Prior(s,e);if(prev.length){lines.push('Últimas sessões do mesmo ID:');for(const p of prev){const x=p.exercise;lines.push(`  • ${p.session.date}: ${x.name!==e.name?x.name+' — ':''}${compactExerciseResult(x)} | ${hp85Work(x).length}/${(x.sets||[]).filter(y=>y.type==='work').length} séries${x.generalNote?' | observação: '+x.generalNote:''}`);for(const set of hp85Work(x))if(set.note)lines.push(`    Série ${set.index}: ${set.note}`);}}const flag=hp85Flags([...prev].reverse().concat([{exercise:e}]));if(flag)lines.push('Sinal informativo: '+flag);lines.push('');}lines.push('INSTRUÇÃO PARA CHATGPT: analisa carga, repetições, descansos com a sua proveniência, observações, peso corporal e contexto semanal. Não presumir técnica, RIR ou dor não relatada. Decide por exercício: ↑ aumentar, → manter, ↓ reduzir, ⚙️ corrigir técnica ou substituir. Não decidir progressão autonomamente na aplicação. Se necessário, devolver hipertrofia-pro-patch compatível com v8.2, preservando IDs e histórico.');return lines.join('\n');}
+          buildChatGPTReport=hp85Report;
+          // Weight history is derived from the existing state; no schema change.
+          function hp85WeightHistory(){const all=hp85Weights().reverse();modal(`<button class="modal-close" data-close>×</button><h3>Histórico de peso</h3><p class="small muted">${all.length} pesagens registadas.</p><div class="preview-list">${all.map((w,i)=>`<div class="preview-item hp85-weight-row"><div><strong>${esc(fmtDate(w.date))}</strong><div>${esc(displayNum(Number(w.weight)))} kg</div></div><button class="secondary" data-hp85-edit="${i}">Editar</button><button class="ghost" data-hp85-delete="${i}">Apagar</button></div>`).join('')||'<p>Sem pesagens.</p>'}</div><button class="primary" id="hp85-new-weight">Registar peso</button>`,root=>{root.querySelector('#hp85-new-weight').onclick=openWeightModal;root.querySelectorAll('[data-hp85-edit]').forEach(b=>b.onclick=()=>{const w=all[Number(b.dataset.hp85Edit)];modal(`<button class="modal-close" data-close>×</button><h3>Corrigir pesagem</h3><label class="label">Data<input class="input" id="hp85-w-date" type="date" value="${esc(w.date)}"></label><label class="label">Peso (kg)<input class="input" inputmode="decimal" id="hp85-w-value" value="${esc(displayNum(Number(w.weight)))}"></label><button class="primary" id="hp85-w-save">Guardar</button>`,r=>{r.querySelector('#hp85-w-save').onclick=()=>{const date=r.querySelector('#hp85-w-date').value,n=parseNumber(r.querySelector('#hp85-w-value').value);if(!date||date>isoDate()||!Number.isFinite(n)||n<20||n>300){toast('Data ou peso inválido.');return;}if(state.weightHistory.some(x=>x!==w&&x.date===date)){toast('Já existe uma pesagem nessa data.');return;}w.date=date;w.weight=n;persist(true);render();hp85WeightHistory();};});});root.querySelectorAll('[data-hp85-delete]').forEach(b=>b.onclick=()=>{const w=all[Number(b.dataset.hp85Delete)];openConfirm('Apagar pesagem',`Eliminar a pesagem de ${fmtDate(w.date)}?`,()=>{state.weightHistory=state.weightHistory.filter(x=>x!==w);persist(true);render();hp85WeightHistory();});});});}
+          const hp85RenderProgress=renderProgress;renderProgress=function(){hp85RenderProgress();const add=document.getElementById('add-weight');if(!add)return;const w=hp85Weights(),last=w.at(-1);const box=document.createElement('div');box.className='hp85-weight-summary';box.innerHTML=`<p class="small muted">${last?esc(hp85WeightLine(last)):'Sem pesagens'}${w.length>1?' · '+esc(hp85Delta(last,w.at(-2))):''}</p><button class="secondary" id="hp85-weight-history" style="width:100%">Ver histórico (${w.length})</button>`;add.after(box);box.querySelector('button').onclick=hp85WeightHistory;};
+          // Reports are regenerated from persisted sessions, not dependent on clipboard.
+          function hp85DownloadReport(s){const t=buildChatGPTReport(s),url=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=`hipertrofia-pro-${s.date}-${s.day||'treino'}.txt`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+          function hp85Share(s){const t=buildChatGPTReport(s);if(!navigator.share){hp85DownloadReport(s);return;}navigator.share({title:'Hipertrofia Pro — '+s.date,text:t}).catch(err=>{if(err.name!=='AbortError')toast('Partilha indisponível. Usa Copiar ou Guardar TXT.');});}
+          function hp85ReportPanel(s){modal(`<button class="modal-close" data-close>×</button><h3>Relatório · ${esc(s.date)}</h3><p class="small muted">Recuperável a qualquer momento no histórico.</p><textarea readonly class="textarea hp85-report-text" aria-label="Relatório">${esc(buildChatGPTReport(s))}</textarea><div class="btn-row"><button class="primary" id="hp85-copy">Copiar</button><button class="secondary" id="hp85-share">Partilhar</button><button class="secondary" id="hp85-download">Guardar TXT</button></div>`,r=>{r.querySelector('#hp85-copy').onclick=()=>copyText(buildChatGPTReport(s),'Relatório copiado.');r.querySelector('#hp85-share').onclick=()=>hp85Share(s);r.querySelector('#hp85-download').onclick=()=>hp85DownloadReport(s);});}
+          function hp85Reports(){const all=state.sessions.filter(s=>['completed','incomplete'].includes(s.status)).slice().sort((a,b)=>b.date.localeCompare(a.date)||Number(b.startedAt||0)-Number(a.startedAt||0));modal(`<button class="modal-close" data-close>×</button><h3>Central de relatórios</h3><label class="label">Procurar por data ou treino<input class="input" id="hp85-report-search" placeholder="2026-11 ou Pernas"></label><div class="preview-list" id="hp85-report-list"></div>`,r=>{const input=r.querySelector('#hp85-report-search'),list=r.querySelector('#hp85-report-list');const draw=()=>{const q=input.value.trim().toLocaleLowerCase();const matches=all.filter(s=>`${s.date} ${s.title||s.day}`.toLocaleLowerCase().includes(q));list.innerHTML=matches.map(s=>`<button class="secondary hp85-report-item" data-id="${esc(s.id)}"><strong>${esc(s.date)} · ${esc(s.title||s.day)}</strong><small>${esc(statusText(s))}</small></button>`).join('')||'<p>Sem resultados.</p>';list.querySelectorAll('button').forEach(b=>b.onclick=()=>{const s=getSession(b.dataset.id);if(s)hp85ReportPanel(s);});};input.oninput=draw;draw();});}
+          const hp85RenderHistory=renderHistory;renderHistory=function(){hp85RenderHistory();const root=document.getElementById('main-content');const b=document.createElement('button');b.className='primary';b.style.cssText='width:100%;margin:0 0 12px';b.textContent='Central de relatórios';b.onclick=hp85Reports;root.prepend(b);};
+          const hp85OpenSummary=openSummary;openSummary=function(s){hp85OpenSummary(s);const b=document.getElementById('copy-report');if(b){const more=document.createElement('button');more.className='secondary';more.textContent='Ver / partilhar relatório';more.onclick=()=>hp85ReportPanel(s);b.parentElement.after(more);more.style.cssText='width:100%;margin-top:8px';}};
+          const hp85OpenHistorySession=openHistorySession;openHistorySession=function(s){hp85OpenHistorySession(s);const b=document.getElementById('hist-report');if(b){b.textContent='Ver relatório';b.onclick=()=>hp85ReportPanel(s);}};
+          // Numeric input: use existing toggleSet validation/confirmation and persistence.
+          const hp85OriginalValidate=validateSet;validateSet=function(e,x){const err=hp85OriginalValidate(e,x);if(err)return err;if(e.loadMode!=='bodyweight'){const raw=String(x.weight??'').trim();if(!/^\d+(?:[.,]\d+)?$/.test(raw)||!Number.isFinite(parseNumber(raw))||parseNumber(raw)<0)return 'Introduz uma carga numérica válida (0 ou superior).';}const keys=e.unilateral?['repsLeft','repsRight']:['reps'];if(keys.some(k=>!/^\d+$/.test(String(x[k]??'').trim())||Number(x[k])<=0||!Number.isSafeInteger(Number(x[k]))))return 'Introduz um número inteiro de repetições superior a zero.';return '';};
+          function hp85Fields(el){return [...(el.closest('.set-row')?.querySelectorAll('input[data-field]')||[])];}
+          function hp85Step(el,dir){const fields=hp85Fields(el),i=fields.indexOf(el),next=fields[i+dir];if(next){next.focus();next.select?.();return;}if(dir<0)return;const row=el.closest('.set-row'),b=row?.querySelector('[data-action="toggle-set"]');if(!b||b.classList.contains('done')){el.blur();return;}el.blur();b.click();}
+          let hp85Toolbar=null,hp85Focus=null;
+          function hp85HideToolbar(){hp85Focus=null;hp85Toolbar?.remove();hp85Toolbar=null;document.documentElement.classList.remove('hp85-editing');}
+          function hp85PositionToolbar(){if(!hp85Toolbar)return;const v=window.visualViewport;const bottom=v?Math.max(0,window.innerHeight-v.height-v.offsetTop):0;hp85Toolbar.style.bottom=`${bottom+6}px`;}
+          function hp85ShowToolbar(el){if(!el.isConnected)return;hp85Focus=el;document.documentElement.classList.add('hp85-editing');if(!hp85Toolbar){hp85Toolbar=document.createElement('div');hp85Toolbar.className='hp85-keyboard-toolbar';hp85Toolbar.innerHTML='<button type="button" class="secondary" data-dir="-1">Anterior</button><button type="button" class="primary" data-dir="1"></button><button type="button" class="ghost" data-close-keyboard>Fechar</button>';document.body.append(hp85Toolbar);hp85Toolbar.addEventListener('pointerdown',ev=>ev.preventDefault());hp85Toolbar.addEventListener('click',ev=>{const b=ev.target.closest('button'),f=hp85Focus;if(!b||!f?.isConnected)return;if(b.hasAttribute('data-close-keyboard')){f.blur();hp85HideToolbar();return;}hp85Step(f,Number(b.dataset.dir));});}const fields=hp85Fields(el),i=fields.indexOf(el);hp85Toolbar.querySelector('[data-dir="-1"]').disabled=i<=0;hp85Toolbar.querySelector('[data-dir="1"]').textContent=i===fields.length-1?(el.closest('.set-row').querySelector('.set-check.done')?'Concluir edição':'Confirmar série'):'Próximo →';hp85PositionToolbar();}
+          const hp85BindWorkout=bindWorkoutSession;bindWorkoutSession=function(s){hp85HideToolbar();hp85BindWorkout(s);document.querySelectorAll('#main-content .set-row input[data-field]').forEach(el=>{const fields=hp85Fields(el);el.setAttribute('enterkeyhint',fields.at(-1)===el?'done':'next');el.setAttribute('autocomplete','off');el.setAttribute('autocorrect','off');el.setAttribute('spellcheck','false');el.addEventListener('focus',()=>hp85ShowToolbar(el));el.addEventListener('blur',()=>{persist(true);setTimeout(()=>{if(!document.activeElement?.matches('#main-content .set-row input[data-field]'))hp85HideToolbar();},0);});el.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();hp85Step(el,ev.shiftKey?-1:1);}});});};
+          window.visualViewport?.addEventListener('resize',hp85PositionToolbar);window.visualViewport?.addEventListener('scroll',hp85PositionToolbar);
+          // Correct recovery pointer without changing the persisted schema.
+          function hp85RestoreActive(){const a=state.sessions.filter(s=>s?.status==='active').sort((a,b)=>Number(b.startedAt||0)-Number(a.startedAt||0))[0];currentSessionId=a?.id||null;state.activeSessionId=currentSessionId;if(a){state.settings.view='workout';state.settings.selectedDay=a.day;state.ui.sessionOverview=false;if(!a.exercises.some(e=>e.exerciseId===state.ui.expandedExerciseId))state.ui.expandedExerciseId=a.exercises.find(e=>e.status==='pending')?.exerciseId||a.exercises[0]?.exerciseId||null;}if(state.restTimer?.sessionId!==currentSessionId)state.restTimer=null;ensureRestTicker();}
+          // The pagehide handler already persists; flush when the app backgrounds too.
+          document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(saveTimer)persist(true);}else{ensureRestTicker();renderRestDock(true);checkRestFinished();}});
+          // A render which leaves the training screen must not leave a keyboard toolbar behind.
+          const hp85Render=render;render=function(){hp85HideToolbar();hp85Render();};
+          // Save changes from notes and fields before the app is suspended; no cloud or external calls.
+          const hp85PersistOriginal=persist;let hp85PersistSerial=0;persist=function(immediate=false){hp85PersistSerial++;return hp85PersistOriginal(immediate);};
+          recoverIndexedDBIfNewer=function(){if(!('indexedDB'in window))return;const serial=hp85PersistSerial,original=state;try{const req=indexedDB.open('hipertrofia-pro-v7',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('state'))req.result.createObjectStore('state');};req.onsuccess=()=>{const db=req.result;try{const tx=db.transaction('state','readonly'),get=tx.objectStore('state').get('main');get.onsuccess=()=>{const cand=get.result;if(state!==original||serial!==hp85PersistSerial||!cand||validateBackupState(cand))return;if(hp85FreshState||Number(cand.updatedAt||0)>Number(state.updatedAt||0)){state=normalizeState(deepClone(cand));hp85FreshState=false;hp85RestoreActive();persist(true);render();toast('Dados recuperados da cópia local de segurança.');}};tx.oncomplete=()=>db.close();tx.onabort=()=>db.close();}catch{db.close();}};}catch{}};
+          const hp85OldValidateBackup=validateBackupState;validateBackupState=function(x){const err=hp85OldValidateBackup(x);if(err)return err;if(!DAYS.every(d=>Array.isArray(x.plan.days[d]?.exercises)))return 'Plano incompleto: faltam dias ou exercícios.';for(const d of DAYS){const ids=x.plan.days[d].exercises.map(e=>e?.id);if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return 'Identificadores inválidos ou repetidos no plano.';}const ids=x.sessions.map(s=>s?.id);if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return 'Identificadores de sessão inválidos ou repetidos.';if(x.sessions.some(s=>!Array.isArray(s.exercises)||s.exercises.some(e=>!e||!Array.isArray(e.sets))))return 'Estrutura de exercícios do histórico inválida.';if(x.weightHistory!==undefined&&!Array.isArray(x.weightHistory))return 'Histórico de peso inválido.';return '';};
+          // Show real clipboard failure instead of a false success notification.
+          fallbackCopy=function(text,msg){const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:0;top:0;opacity:0;font-size:16px';document.body.appendChild(ta);ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy');}catch{}ta.remove();toast(ok?msg:'Não foi possível copiar. Usa a seleção manual ou Guardar TXT.');};
+          HP85_JS
+          cat > /tmp/hp85-redline.css <<'HP85_CSS'
+          /* REDLINE: last visual layer; status colors remain semantic. */
+          :root{--bg:#080809;--panel:#111113;--panel-2:#18181b;--panel-3:#222225;--line:#2b2b30;--text:#f6f6f7;--muted:#a5a5ad;--orange:#f43b49;--orange2:#ff626c;--orange-2:#ff626c;--gold:#f43b49;--gold-2:#ff626c;--indigo:#e92c3c;--violet:#ad1029;--blue:#ff5965;--spring:cubic-bezier(.2,.75,.25,1)}
+          html,body{background:#080809!important;color:#f6f6f7!important}
+          .brand-crown{filter:drop-shadow(0 0 9px #f43b493b)!important}.brand-crown path:first-child{fill:#e6293e!important;stroke:#ff6570!important}.brand-crown path:last-child{stroke:#ff6570!important}.brand-name span,.eyebrow,.section-kicker,.nav-item.active .nav-icon{color:#ff5965!important}
+          .hero,.session-premium-hero,.home-hero{background:radial-gradient(ellipse at 92% 0%,#84102255,transparent 53%),linear-gradient(150deg,#171316,#0b0b0c 80%)!important;border-color:#3d242a!important}
+          .nav-glider{background:linear-gradient(145deg,#b81a2c38,#5e0c1928)!important;border-color:#a21c3344!important;box-shadow:0 6px 18px #9b13251a!important}
+          .primary,.start-workout,.finish-session{background:linear-gradient(145deg,#cf1830,#a80b24)!important;color:#fff!important;border:1px solid #eb435054!important;box-shadow:0 8px 22px #aa102b35!important}
+          .day-btn.active{color:#fff!important;background:linear-gradient(145deg,#6f1527,#301219)!important;border-color:#c22e43!important}
+          .progress-line>span,.rest-bar span{background:linear-gradient(90deg,#ad1029,#ff4756)!important}
+          .exercise-card.current,.set-row.current,.focus-set-list .set-row.current{border-color:#ce304667!important;box-shadow:inset 3px 0 #e52c43!important;background:linear-gradient(90deg,#2b1419,#111113 65%)!important}
+          .note-btn.has-note{color:#ff7882!important;border-color:#a62c40!important;background:#2d141b!important}
+          .set-input:focus,.input:focus,.textarea:focus,.select:focus,.exercise-note:focus{border-color:#f24a5b!important;box-shadow:0 0 0 3px #eb304525!important;transform:none!important}
+          .chart-line{stroke:#e93649!important}.chart-dot{fill:#ff6874!important}
+          .rest-dock{border-color:#a12b4055!important;background:#121214f5!important}
+          .technique-video-btn{border-color:#7d2330!important;background:linear-gradient(140deg,#261319,#111113)!important}.video-play-icon{background:#bc1832!important;color:#fff!important}
+          /* iOS zoom: do not disable pinch zoom. Keep form controls at a legible size. */
+          input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,.set-input,.focus-set-list .set-input,.hist-field{font-size:16px!important;line-height:1.25!important}
+          .set-input{min-height:44px!important;padding:9px 5px!important;font-variant-numeric:tabular-nums}
+          .set-row,.focus-set-list .set-row{grid-template-columns:minmax(46px, .8fr) minmax(0,1fr) minmax(0,1.35fr) 38px 40px;gap:5px!important;padding:7px!important}
+          .unilateral-reps{gap:4px!important}.unilateral-reps input{min-width:0!important;padding-inline:2px!important}
+          .hp85-keyboard-toolbar{position:fixed;z-index:180;left:8px;right:8px;bottom:8px;display:flex;gap:6px;padding:7px;border:1px solid #42353a;border-radius:16px;background:#18181bf5;box-shadow:0 8px 30px #0009;max-width:590px;margin:auto;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+          .hp85-keyboard-toolbar button{min-height:44px;flex:1;font-size:13px;white-space:nowrap;padding:8px}.hp85-keyboard-toolbar button:disabled{opacity:.45}.hp85-editing .rest-dock,.hp85-editing .bottom-nav{visibility:hidden!important}.hp85-editing .app-shell{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}.hp85-editing .set-row{scroll-margin-bottom:90px!important}
+          .hp85-weight-row{display:flex;align-items:center;gap:8px}.hp85-weight-row>div{flex:1;min-width:0}.hp85-weight-row button{padding:8px;min-height:44px}.hp85-report-item{display:flex;flex-direction:column;gap:5px;text-align:left;min-height:54px}.hp85-report-item small{color:#b4b4bd}.hp85-report-text{height:40vh;min-height:180px;white-space:pre-wrap;resize:vertical}.hp85-weight-summary{margin-top:8px}
+          /* Intentional, short motion on actions rather than constant high-cost animation. */
+          .nav-glider{transition-duration:300ms!important}.exercise-card,.set-row,.primary,.secondary{transition-duration:220ms!important}.modal{animation-duration:280ms!important}.hero-glow,.hero-emblem-ring,.session-premium-hero:before,.session-premium-hero:after,.hp-bodymap-panel:before{animation:none!important}
+          @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+          /* Focus view is the primary training surface: remove the former lime accents. */
+          .focus-hero-card{background:radial-gradient(90% 120% at 100% 0%,#9e18302d,transparent 45%),linear-gradient(155deg,#1b1519,#0c0c0e 66%)!important;border-color:#4b2831!important}
+          .focus-hero-card:after{animation:none!important}.focus-step i{background:linear-gradient(90deg,#a9102b,#ff4b5c)!important;box-shadow:0 0 10px #ef3f4f44!important}
+          .focus-muscle-label{background:#af18311b!important;border-color:#dc364344!important;color:#ff7b84!important}.focus-nav-btn span,.overview-copy em{color:#ff6875!important}.session-overview-item.current{border-color:#e4354b55!important;box-shadow:inset 3px 0 #e52c43!important}.session-overview-item.current .overview-index{color:#ff7b84!important;border-color:#a93a4c!important}
+          .focus-section{background:linear-gradient(180deg,#151416,#0d0d0f)!important}.focus-map-section .hp-bodymap-panel{background:#0b0c0d!important}.focus-set-list .set-row.done{background:#0d1511!important}
+          .hp85-keyboard-toolbar button{touch-action:manipulation}.hp85-editing .exercise-focus-topbar{position:relative!important}
+          HP85_CSS
+          cat > /tmp/hp85-upgrade.py <<'HP85_PY'
+          from pathlib import Path
+          import hashlib, re, json, math, struct, zlib, binascii, subprocess
+          root=Path('pwa_dist')
+          source=Path('app/src/main/assets/www/index.html').read_bytes()
+          sha=hashlib.sha1(b'blob '+str(len(source)).encode()+b'\0'+source).hexdigest()
+          assert sha=='8cc83ca2c7f969997f48f67b0f2576173adf09d7', f'Origem mudou ({sha}). Revisão manual necessária; nada será publicado.'
+          p=root/'index.html'; html=p.read_text(encoding='utf-8')
+          def replace_once(old,new):
+              global html
+              assert html.count(old)==1, f'Âncora inesperada: {old[:100]}'
+              html=html.replace(old,new,1)
+          replace_once("const VERSION = '8.4.0'", "const VERSION = '8.5.0'")
+          replace_once('let state = loadState();','let hp85FreshState=false;\nlet state = loadState();')
+          replace_once('    if(migrated)return migrated;\n    return initialState();','    if(migrated)return migrated;\n    hp85FreshState=true;return initialState();')
+          replace_once('rotateSnapshot();state=draft;currentSessionId=null;persist(true);','rotateSnapshot();state=draft;hp85FreshState=false;hp85RestoreActive();persist(true);')
+          # Keep all storage keys and schema unchanged. Use original HTML validation and confirmation paths.
+          replace_once('chartSVG(state.weightHistory.map(w=>({x:w.date,y:Number(w.weight)})))','chartSVG(hp85Weights().map(w=>({x:w.date,y:Number(w.weight)})))')
+          replace_once('const totalReps=work.reduce((a,x)=>a+Number(e.unilateral?x.repsLeft:x.reps||0),0);','const totalReps=work.reduce((a,x)=>a+hp85Reps(e,x),0);')
+          # A missing input must not be parsed as zero; numeric 0 is valid for added load.
+          replace_once("const parseNumber = v => { const n=Number(String(v??'').replace(',','.')); return Number.isFinite(n)?n:null; };", "const parseNumber = v => { const raw=String(v??'').trim(); if(!raw)return null; const n=Number(raw.replace(',','.')); return Number.isFinite(n)?n:null; };")
+          replace_once("if(!w||w<20||w>300){toast('Peso inválido.');return;}","if(!date||date>isoDate()||!w||w<20||w>300){toast('Data ou peso inválido.');return;}")
+          # Fix legacy importer which silently imported weight history only; do not pretend old-format history is restored.
+          replace_once("else if(obj.type==='hipertrofia-pro-backup'){incoming=convertV6Backup(obj);}","else if(obj.type==='hipertrofia-pro-backup'){toast('Backup antigo: conversão integral não suportada. Abre a versão anterior e exporta um backup schema 7.');return;}")
+          # On PWA the bridge handles wake lock; no native Timer/Shortcuts integration.
+          replace_once('setupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();',Path('/tmp/hp85-redline.js').read_text(encoding='utf-8')+'\nsetupNav();setupGlobal();syncWeightReminderNative();render();localPreviewGate();')
+          # Map brand accents in existing CSS, preserving actual status colors and body-map palette.
+          # The last layer below overrides prominent controls. Only the RGB orange accent family is transformed.
+          def recolor(m):
+              r,g,b=map(int,m.group(2,3,4))
+              if r>=225 and 65<=g<=165 and b<=100 and r-g>=65 and g>b+15:
+                  return f'{m.group(1)}({r},{max(25,min(75,round(g*.42)))},{max(42,min(90,round(g*.47)))}{m.group(5)}'
+              return m.group(0)
+          def style_transform(m):
+              v=m.group(1)
+              v=re.sub(r'(rgba?)\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)([^)]*\))',recolor,v)
+              return '<style>'+v+'</style>'
+          html=re.sub(r'<style>(.*?)</style>',style_transform,html,flags=re.S)
+          replace_once('</head>','<style id="hp85-redline">\n'+Path('/tmp/hp85-redline.css').read_text(encoding='utf-8')+'\n</style>\n</head>')
+          # Retain application URL, origin and installation identity.
+          html=html.replace('name="theme-color" content="#050505"','name="theme-color" content="#080809"')
+          assert "const SCHEMA = 7" in html and "const KEY = 'hipertrofia_pro_v7_state'" in html
+          assert "const SNAP_PREFIX = 'hipertrofia_pro_v7_snapshot_'" in html and "const PATCH_SCHEMA = 7" in html
+          assert "const VERSION = '8.5.0'" in html
+          assert html.count('function hp85Report(s)')==1
+          p.write_text(html,encoding='utf-8')
+          # All inline JavaScript blocks checked with Node; no publish on syntax failure.
+          for i,m in enumerate(re.finditer(r'<script\b([^>]*)>(.*?)</script>',html,flags=re.S|re.I)):
+              if re.search(r'\bsrc=',m.group(1)) or not m.group(2).strip(): continue
+              if re.search(r'type=[\"\'](?:application/json|application/ld\+json)',m.group(1)):continue
+              t=Path(f'/tmp/hp85-inline-{i}.js'); t.write_text(m.group(2),encoding='utf-8'); subprocess.run(['node','--check',str(t)],check=True)
+          manifest=json.loads((root/'manifest.webmanifest').read_text());assert manifest['id']=='./' and manifest['start_url']=='./' and manifest['scope']=='./'
+          manifest.update(background_color='#080809',theme_color='#080809')
+          (root/'manifest.webmanifest').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
+          # Crown emblem: vector geometry with supersampled edge coverage, no library dependency.
+          def inside_poly(x,y,pts):
+              inside=False
+              for (a,b),(c,d) in zip(pts,pts[1:]+pts[:1]):
+                  if (b>y)!=(d>y) and x<(c-a)*(y-b)/(d-b)+a:inside=not inside
+              return inside
+          poly=[(.23,.36),(.40,.49),(.50,.27),(.60,.49),(.77,.36),(.70,.68),(.30,.68)]
+          def pix(x,y):
+              glow=max(0.,1-math.hypot((x-.50)*1.1,(y-.42)*1.35)/.65)
+              base=(int(8+23*glow),int(8+4*glow),int(9+8*glow))
+              if inside_poly(x,y,poly) or (.31<x<.69 and .72<y<.755):
+                  t=max(0,min(1,(y-.27)/.49));return (int(247-54*t),int(61-40*t),int(80-28*t))
+              for cx,cy in [(.23,.36),(.50,.27),(.77,.36)]:
+                  if (x-cx)**2+(y-cy)**2<.021**2:return (255,87,100)
+              return base
+          def icon(n):
+              rows=[]
+              for y in range(n):
+                  row=bytearray()
+                  for x in range(n):
+                      colors=[pix((x+dx)/n,(y+dy)/n) for dx,dy in ((.25,.25),(.75,.25),(.25,.75),(.75,.75))]
+                      row.extend(sum(c[k] for c in colors)//4 for k in range(3))
+                  rows.append(b'\0'+row)
+              def chunk(k,v):return struct.pack('>I',len(v))+k+v+struct.pack('>I',binascii.crc32(k+v)&0xffffffff)
+              return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',n,n,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(rows),9))+chunk(b'IEND',b'')
+          for n in (192,512):(root/f'icon-{n}.png').write_bytes(icon(n))
+          print('REDLINE: código-base, schema, armazenamento, manifest e sintaxe verificados.')
+          HP85_PY
+          cat > /tmp/hp85-test-unit.js <<'HP85_UNIT'
+          const fs=require('fs'),vm=require('vm'),assert=require('assert');
+          const sandbox={assert,window:{},document:{addEventListener(){}},state:{weightHistory:[],sessions:[]},parseNumber:v=>String(v??'').trim()===''?null:Number(String(v).replace(',','.')),displayNum:v=>String(v).replace('.',','),isoDate:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,dateFromISO:s=>new Date(s+'T12:00:00'),fmtLoad:(w,m)=>m==='bodyweight'?'Peso corporal':`${w} kg`,secondsToClock:s=>String(s),console};
+          for(const k of ['exerciseScore','sessionStats','compactExerciseResult','performanceFlags','buildChatGPTReport','renderProgress','renderHistory','openSummary','openHistorySession','validateSet','bindWorkoutSession','render','persist','recoverIndexedDBIfNewer','validateBackupState','fallbackCopy'])sandbox[k]=()=>{};
+          const tests=`
+          const ex=(mode,unilateral,weight,reps,left,right)=>({name:'Teste',loadMode:mode,unilateral,status:'completed',sets:[{type:'work',done:true,weight,reps,repsLeft:left,repsRight:right}]});
+          assert.equal(exerciseScore(ex('twoDumbbells',false,'7.5',12)),180);
+          assert.equal(exerciseScore(ex('total',true,'5',null,12,10)),110);
+          assert.equal(exerciseScore(ex('perSide',true,'5',null,12,10)),110);
+          assert.equal(exerciseScore(ex('bodyweight',false,'65',15)),0);
+          assert.equal(sessionStats({exercises:[ex('total',true,'5',null,12,10),ex('twoDumbbells',false,'7.5',12)]}).volume,290);
+          assert.equal(hp85Flags([ex('total',false,'20',12),ex('total',false,'20',12),ex('total',false,'25',10)].map(exercise=>({exercise}))), '');
+          assert(hp85Flags([ex('total',false,'20',12),ex('total',false,'20',12),ex('total',false,'20',12)].map(exercise=>({exercise}))).includes('iguais'));
+          assert(hp85Flags([ex('bodyweight',false,'',15),ex('bodyweight',false,'',14),ex('bodyweight',false,'',13)].map(exercise=>({exercise}))).includes('queda'));
+          state.weightHistory=[{date:'2026-11-30',weight:66},{date:'2026-11-23',weight:65},{date:'2026-12-07',weight:99}];
+          assert.equal(hp85Weights('2026-11-30').length,2);assert(hp85WeightContext('2026-11-30').join(' ').includes('+1 kg'));assert(!hp85WeightContext('2026-11-30').join(' ').includes('99 kg'));
+          assert(hp85Rest({sets:[]},{restStartedAt:1000,restEndedAt:61000,restEndSource:'next-set-completed'},0).includes('possível execução'));
+          assert.equal(validateSet(ex('total',false,'0',12),{weight:'0',reps:'12'}),'');
+          assert(validateSet(ex('total',false,'5',12),{weight:'5',reps:'1.5'}));
+          assert(validateSet(ex('total',false,'5',12),{weight:'abc',reps:'12'}));
+          console.log('REDLINE: testes unitários de volume, pesos, sinais, descansos e validação OK.');`;
+          sandbox.validateSet=()=>'';
+          vm.runInNewContext(fs.readFileSync(process.argv[2]||'/tmp/hp85-redline.js','utf8')+'\n'+tests,sandbox);
+          HP85_UNIT
+          cat > /tmp/hp85-test-browser.cjs <<'HP85_BROWSER'
+          const {chromium}=require('/tmp/hp85-tests/node_modules/playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});try{
+            const ctx=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+            const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:8123/',{waitUntil:'load'});
+            const accept=page.locator('#accept-local');if(await accept.count())await accept.click();
+            const key='hipertrofia_pro_v7_state';
+            await page.waitForFunction(k=>!!localStorage.getItem(k),key);
+            await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));s.plan.revision='test-redline-preserve';s.settings.selectedDay='Segunda';s.ui.localPreviewAccepted=true;const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,today=new Date(),prior=new Date(today);prior.setDate(prior.getDate()-7);s.weightHistory=[{id:'test-w1',date:f(prior),weight:65},{id:'test-w2',date:f(today),weight:66}];s.plan.days.Segunda.exercises.forEach(e=>e.active=e.id==='mon-smith');const e=s.plan.days.Segunda.exercises.find(x=>x.id==='mon-smith');e.warmup={sets:0,weight:'',reps:''};e.sets=2;e.targetWeight='30';s.updatedAt=Date.now()+1000;s.sessions=[];s.activeSessionId=null;s.restTimer=null;localStorage.setItem(k,JSON.stringify(s));},key);
+            await page.reload({waitUntil:'load'});
+            await page.locator('[data-day="Segunda"]').click();await page.locator('#start-workout').click();
+            const row=page.locator('.set-row').first();const weight=row.locator('input[data-field="weight"]'),reps=row.locator('input[data-field="reps"]');
+            await weight.fill('30');assert(Number.parseFloat(await weight.evaluate(e=>getComputedStyle(e).fontSize))>=16);assert.equal(await weight.getAttribute('enterkeyhint'),'next');await weight.press('Enter');assert(await reps.evaluate(e=>e===document.activeElement));await reps.fill('12');await reps.press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets[0].done),key);
+            const backup=await page.evaluate(k=>JSON.stringify({type:'hipertrofia-pro-v7-backup',schema:7,version:'8.4.0',state:JSON.parse(localStorage.getItem(k))}),key);
+            await page.reload({waitUntil:'load'});assert(await page.locator('.set-check.done').count()>=1);
+            await page.locator('#import-file').setInputFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});await page.locator('#confirm-yes').click();assert(await page.locator('.set-check.done').count()>=1);
+            const next=page.locator('.set-row').nth(1);await next.locator('input[data-field="weight"]').fill('30');await next.locator('input[data-field="reps"]').fill('12');await next.locator('input[data-field="reps"]').press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets.every(x=>x.done)),key);
+            if(await page.locator('#focus-session-overview').count())await page.locator('#focus-session-overview').click();await page.locator('#finish-session').click();await page.locator('#finish-confirm').click();await page.getByText('Ver / partilhar relatório',{exact:true}).click();const text=await page.locator('.hp85-report-text').inputValue();assert(text.includes('Versão geradora: 8.5.0'));assert(text.includes('Séries de trabalho: 2/2'));assert(text.includes('1440 kg·reps'));assert(text.includes('ID: mon-smith'));assert(text.includes('PESO CORPORAL'));assert(text.includes('66 kg'));assert(text.includes('65 kg'));await page.locator('.modal-close').click();
+            await page.locator('[data-view="progress"]').click();await page.locator('#hp85-weight-history').click();assert.equal(await page.locator('.hp85-weight-row').count(),2);await page.locator('.modal-close').click();
+            await page.locator('[data-view="history"]').click();await page.getByText('Central de relatórios',{exact:true}).click();assert.equal(await page.locator('.hp85-report-item').count(),1);
+            const s=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(s.schema,7);assert.equal(s.plan.revision,'test-redline-preserve');assert.equal(s.sessions.length,1);assert.equal(s.sessions[0].status,'completed');assert.equal(s.weightHistory.length,2);assert.deepEqual(errors,[]);
+            console.log('REDLINE: teste Chromium de registo, recuperação, relatórios, histórico e preservação OK.');
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          HP85_BROWSER
+          python /tmp/hp85-upgrade.py
+          node --check pwa_dist/sw.js
+          node --check pwa_dist/pwa-bridge.js
+          node /tmp/hp85-test-unit.js /tmp/hp85-redline.js
+      - name: Teste de regressao em Chromium (dados ficticios)
+        shell: bash
+        run: |
+          npm install --prefix /tmp/hp85-tests --no-audit --no-fund playwright@1.51.1
+          /tmp/hp85-tests/node_modules/.bin/playwright install --with-deps chromium
+          python -m http.server 8123 --bind 127.0.0.1 --directory pwa_dist > /tmp/hp85-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8123/ >/dev/null && break; sleep 1; done
+          node /tmp/hp85-test-browser.cjs
+      - name: Guardar pre-visualizacao da interface (sem videos)
+        if: github.ref == 'refs/heads/redline-v85-preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hipertrofia-pro-redline-preview
+          path: |
+            pwa_dist/index.html
+            pwa_dist/pwa-bridge.js
+            pwa_dist/video-map.js
+            pwa_dist/sw.js
+            pwa_dist/manifest.webmanifest
+            pwa_dist/icon-192.png
+            pwa_dist/icon-512.png
+            pwa_dist/vendor/**
       - name: Configurar GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
       - name: Carregar aplicacao web
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v4
         with:
           path: pwa_dist
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: build
     environment:
