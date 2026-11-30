@@ -442,24 +442,36 @@ jobs:
             const browser=await chromium.launch({headless:true});try{
             const ctx=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block'});
             const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            const key='hipertrofia_pro_v7_state';
+            try {
             await page.goto('http://127.0.0.1:8123/',{waitUntil:'load'});
             const accept=page.locator('#accept-local');if(await accept.count())await accept.click();
-            const key='hipertrofia_pro_v7_state';
             await page.waitForFunction(k=>!!localStorage.getItem(k),key);
-            await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));s.plan.revision='test-redline-preserve';s.settings.selectedDay='Segunda';s.ui.localPreviewAccepted=true;const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,today=new Date(),prior=new Date(today);prior.setDate(prior.getDate()-7);s.weightHistory=[{id:'test-w1',date:f(prior),weight:65},{id:'test-w2',date:f(today),weight:66}];s.plan.days.Segunda.exercises.forEach(e=>e.active=e.id==='mon-smith');const e=s.plan.days.Segunda.exercises.find(x=>x.id==='mon-smith');e.warmup={sets:0,weight:'',reps:''};e.sets=2;e.targetWeight='30';s.updatedAt=Date.now()+1000;s.sessions=[];s.activeSessionId=null;s.restTimer=null;localStorage.setItem(k,JSON.stringify(s));},key);
+            const fixture=await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));s.plan.revision='test-redline-preserve';s.settings.selectedDay='Segunda';s.ui.localPreviewAccepted=true;const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,today=new Date(),prior=new Date(today);prior.setDate(prior.getDate()-7);s.weightHistory=[{id:'test-w1',date:f(prior),weight:65},{id:'test-w2',date:f(today),weight:66}];s.plan.days.Segunda.exercises.forEach(e=>e.active=e.id==='mon-smith');const e=s.plan.days.Segunda.exercises.find(x=>x.id==='mon-smith');e.warmup={sets:0,weight:'',reps:''};e.sets=2;e.targetWeight='30';s.updatedAt=Date.now();s.sessions=[];s.activeSessionId=null;s.restTimer=null;return JSON.stringify({type:'hipertrofia-pro-v7-backup',schema:7,version:'8.4.0',state:s});},key);
+            await page.locator('#import-file').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(fixture)});
+            await page.locator('#confirm-yes').click();
+            const checkFixture=async()=>{const st=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);const es=st.plan.days.Segunda.exercises.filter(e=>e.active!==false);assert.equal(st.plan.revision,'test-redline-preserve','Revisão do plano fictício');assert.equal(es.length,1,'Plano fictício deve ter um exercício ativo');assert.equal(es[0].id,'mon-smith');assert.equal(es[0].sets,2);assert.equal(es[0].warmup.sets,0);assert.equal(st.weightHistory.length,2);};
+            await checkFixture();
             await page.reload({waitUntil:'load'});
+            await checkFixture();
+            console.log('REDLINE: plano fictício importado e preservado após recarregar.');
             await page.locator('[data-day="Segunda"]').click();await page.locator('#start-workout').click();
+            assert.equal(await page.locator('.set-row').count(),2,'Treino fictício: exatamente duas séries e nenhum aquecimento');
             const row=page.locator('.set-row').first();const weight=row.locator('input[data-field="weight"]'),reps=row.locator('input[data-field="reps"]');
             await weight.fill('30');assert(Number.parseFloat(await weight.evaluate(e=>getComputedStyle(e).fontSize))>=16);assert.equal(await weight.getAttribute('enterkeyhint'),'next');await weight.press('Enter');assert(await reps.evaluate(e=>e===document.activeElement));await reps.fill('12');await reps.press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets[0].done),key);
             const backup=await page.evaluate(k=>JSON.stringify({type:'hipertrofia-pro-v7-backup',schema:7,version:'8.4.0',state:JSON.parse(localStorage.getItem(k))}),key);
-            await page.reload({waitUntil:'load'});assert(await page.locator('.set-check.done').count()>=1);
-            await page.locator('#import-file').setInputFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});await page.locator('#confirm-yes').click();assert(await page.locator('.set-check.done').count()>=1);
+            await page.reload({waitUntil:'load'});assert.equal(await page.locator('.set-check.done').count(),1);console.log('REDLINE: primeira série preservada após recarregar.');
+            await page.locator('#import-file').setInputFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});await page.locator('#confirm-yes').click();assert.equal(await page.locator('.set-check.done').count(),1);assert.equal(await page.locator('.set-row').count(),2);console.log('REDLINE: sessão ativa restaurada do backup.');
             const next=page.locator('.set-row').nth(1);await next.locator('input[data-field="weight"]').fill('30');await next.locator('input[data-field="reps"]').fill('12');await next.locator('input[data-field="reps"]').press('Enter');await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).sessions.some(s=>s.status==='active'&&s.exercises[0].sets.every(x=>x.done)),key);
             if(await page.locator('#focus-session-overview').count())await page.locator('#focus-session-overview').click();await page.locator('#finish-session').click();await page.locator('#finish-confirm').click();await page.getByText('Ver / partilhar relatório',{exact:true}).click();const text=await page.locator('.hp85-report-text').inputValue();assert(text.includes('Versão geradora: 8.5.0'));assert(text.includes('Séries de trabalho: 2/2'));assert(text.includes('1440 kg·reps'));assert(text.includes('ID: mon-smith'));assert(text.includes('PESO CORPORAL'));assert(text.includes('66 kg'));assert(text.includes('65 kg'));await page.locator('.modal-close').click();
             await page.locator('[data-view="progress"]').click();await page.locator('#hp85-weight-history').click();assert.equal(await page.locator('.hp85-weight-row').count(),2);await page.locator('.modal-close').click();
             await page.locator('[data-view="history"]').click();await page.getByText('Central de relatórios',{exact:true}).click();assert.equal(await page.locator('.hp85-report-item').count(),1);
             const s=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(s.schema,7);assert.equal(s.plan.revision,'test-redline-preserve');assert.equal(s.sessions.length,1);assert.equal(s.sessions[0].status,'completed');assert.equal(s.weightHistory.length,2);assert.deepEqual(errors,[]);
             console.log('REDLINE: teste Chromium de registo, recuperação, relatórios, histórico e preservação OK.');
+            } catch(error) {
+              console.error('REDLINE: diagnóstico da falha (apenas dados fictícios)', JSON.stringify(await page.evaluate(k=>{const st=JSON.parse(localStorage.getItem(k)||'null');return {revision:st?.plan?.revision,activeSessionId:st?.activeSessionId,sessions:st?.sessions?.map(s=>({status:s.status,exercises:s.exercises.map(e=>({id:e.exerciseId,sets:e.sets.map(x=>({type:x.type,done:x.done,weight:x.weight,reps:x.reps}))}))})),modal:document.querySelector('.modal')?.innerText,toasts:document.querySelector('#toast-root')?.innerText};},key).catch(()=>null)));
+              console.error('Erros JavaScript:',errors);throw error;
+            }
             }finally{await browser.close();}
           })().catch(e=>{console.error(e);process.exit(1)});
           HP85_BROWSER
@@ -475,7 +487,13 @@ jobs:
           python -m http.server 8123 --bind 127.0.0.1 --directory pwa_dist > /tmp/hp85-http.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl -fsS http://127.0.0.1:8123/ >/dev/null && break; sleep 1; done
+          READY=0
+          for i in {1..30}; do
+            if curl -fs http://127.0.0.1:8123/ >/dev/null 2>&1; then READY=1; break; fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/hp85-http.log; echo 'Servidor local não arrancou.'; exit 1; fi
           node /tmp/hp85-test-browser.cjs
       - name: Guardar pre-visualizacao da interface (sem videos)
         if: github.ref == 'refs/heads/redline-v85-preview'
