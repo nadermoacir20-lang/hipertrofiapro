@@ -109,14 +109,17 @@ jobs:
                        stage='vapid';
                        const authorization=await vapidHeader(job.subscription.endpoint,this.env);
                        stage='fetch';
-                       const res=await fetch(job.subscription.endpoint,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',TTL:'30',Urgency:'high'},body,redirect:'error'});
+                       const res=await fetch(job.subscription.endpoint,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',TTL:'30',Urgency:'high'},body,redirect:'manual'});
+                       if([301,302,303,307,308].includes(res.status)){console.error('HP_PUSH_REDIRECT_BLOCKED',JSON.stringify({type,status:res.status}));return;}
                        if(res.ok){console.log('HP_PUSH_ACCEPTED',JSON.stringify({type,status:res.status}));return;}
                        let reason='unknown';
                        try{const data=await res.json();if(typeof data.reason==='string'&&/^[A-Za-z][A-Za-z0-9_ -]{0,79}$/.test(data.reason))reason=data.reason;}catch{}
                        console.error('HP_PUSH_REJECTED',JSON.stringify({type,status:res.status,reason}));
                       }catch(e){
                        const name=typeof e?.name==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(e.name)?e.name:'Error';
-                       console.error('HP_PUSH_FAILED',JSON.stringify({type,stage,name}));
+                       const msg=String(e?.message||'');
+                       const detail=/redirect/i.test(msg)?'redirect':/network connection lost|network error|fetch failed|failed to fetch/i.test(msg)?'network':/dns|resolve/i.test(msg)?'dns':/tls|certificate|ssl/i.test(msg)?'tls':/timeout|timed out/i.test(msg)?'timeout':/body|buffer/i.test(msg)?'body':/header/i.test(msg)?'header':'unspecified';
+                       console.error('HP_PUSH_FAILED',JSON.stringify({type,stage,name,detail}));
                       }
                      }
           }
@@ -161,5 +164,5 @@ jobs:
           fs.writeFileSync('/tmp/hp-private.json',JSON.stringify(secrets),{mode:0o600});
           HP_KEYS
           npx wrangler secret bulk /tmp/hp-private.json
-          echo 'HP ALERT FIX 1: Web Crypto, diagnóstico seguro, VAPID preservado.'
+          echo 'HP ALERT FIX 2: redirect manual, bloqueio explícito de redirecionamentos, Web Crypto e VAPID preservados.'
           echo 'Serviço publicado. Copia o endereço HTTPS workers.dev exibido acima. As chaves privadas não foram apresentadas.'
