@@ -1,0 +1,75 @@
+name: Hipertrofia Pro - publicar servico privado de alertas
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hp-private-alerts
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Preparar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Publicar Worker e preservar chaves
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HP_ALERT_ACCESS_TOKEN: ${{ secrets.HP_ALERT_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "${#HP_ALERT_ACCESS_TOKEN}" -ge 32
+          mkdir -p /tmp/hp-alerts/src
+          cd /tmp/hp-alerts
+          cat > package.json <<'HP_FILE'
+          {"name":"hipertrofia-pro-private-alerts","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","keys":"node keys.mjs"},"dependencies":{"web-push":"3.6.7"},"devDependencies":{"wrangler":"^4.0.0"}}
+          HP_FILE
+          cat > wrangler.toml <<'HP_FILE'
+          name = "hipertrofia-pro-alertas"
+          main = "src/index.mjs"
+          compatibility_date = "2026-02-24"
+          compatibility_flags = ["nodejs_compat"]
+          workers_dev = true
+          [[durable_objects.bindings]]
+          name = "TIMERS"
+          class_name = "Timer"
+          [[migrations]]
+          tag = "v1"
+          new_sqlite_classes = ["Timer"]
+          HP_FILE
+          cat > src/index.mjs <<'HP_FILE'
+          import webpush from 'web-push';
+          import { DurableObject } from 'cloudflare:workers';
+          const ORIGIN='https://nadermoacir20-lang.github.io';
+          const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin','Cache-Control':'no-store'};
+          const json=(v,status=200)=>Response.json(v,{status,headers:cors});
+          function validSub(s){try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&(u.hostname==='web.push.apple.com'||u.hostname.endsWith('.push.apple.com')||u.hostname==='fcm.googleapis.com'||u.hostname==='updates.push.services.mozilla.com')&&/^[A-Za-z0-9_-]{87}$/.test(s.keys.p256dh)&&/^[A-Za-z0-9_-]{22}$/.test(s.keys.auth)&&s.endpoint.length<3000;}catch{return false;}}
+          export default {async fetch(req,env){if(req.headers.get('Origin')!==ORIGIN)return json({error:'origin'},403);if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});if(req.method!=='POST'||!env.ACCESS_TOKEN||req.headers.get('Authorization')!=='Bearer '+env.ACCESS_TOKEN)return json({error:'auth'},401);const path=new URL(req.url).pathname;if(path==='/key')return json({publicKey:env.VAPID_PUBLIC});if(path!=='/schedule')return json({error:'path'},404);try{const raw=await req.text();if(raw.length>8000)return json({error:'size'},413);const b=JSON.parse(raw);if(!/^[a-f0-9-]{36}$/.test(b.device)||!validSub(b.subscription))return json({error:'subscription'},400);if(b.deadline!==null&&(!b.deadline||!Number.isSafeInteger(b.deadline.at)||b.deadline.at>Date.now()+3600000||typeof b.deadline.key!=='string'||b.deadline.key.length>180))return json({error:'deadline'},400);const stub=env.TIMERS.get(env.TIMERS.idFromName(b.device));return await stub.fetch('https://internal/schedule',{method:'POST',body:JSON.stringify(b)});}catch{return json({error:'request'},400);}}};
+          export class Timer extends DurableObject {
+           async fetch(req){const b=await req.json();const storage=this.ctx.storage;if(!b.deadline||b.deadline.at<=Date.now()){await storage.deleteAlarm();await storage.delete('job');return json({scheduled:false});}await storage.put('job',{subscription:b.subscription,deadline:b.deadline});await storage.setAlarm(b.deadline.at);return json({scheduled:true,at:b.deadline.at});}
+           async alarm(){const storage=this.ctx.storage,job=await storage.get('job');if(!job)return;if(job.deadline.at>Date.now()){await storage.setAlarm(job.deadline.at);return;}await storage.delete('job');if(Date.now()-job.deadline.at>45000)return;const payload=JSON.stringify({title:'Hipertrofia Pro',body:job.deadline.key==='test'?'Teste de notificação concluído.':job.deadline.key.startsWith('prep-')?'Tempo de preparação terminado.':'Descanso terminado. Próxima série!',tag:'hp87-'+job.deadline.key});const opts={TTL:30,urgency:'high',vapidDetails:{subject:this.env.VAPID_SUBJECT,publicKey:this.env.VAPID_PUBLIC,privateKey:this.env.VAPID_PRIVATE}};try{const d=webpush.generateRequestDetails(job.subscription,payload,opts);const headers=new Headers(d.headers);headers.delete('content-length');const res=await fetch(d.endpoint,{method:d.method,headers,body:d.body,redirect:'error'});if(!res.ok)console.error('push response',res.status);}catch(e){console.error('push delivery failed');}}
+          }
+          HP_FILE
+          npm install --no-audit --no-fund
+          node --check src/index.mjs
+          npx wrangler deploy
+          npx wrangler secret list --format json > /tmp/hp-existing.json
+          umask 077
+          trap 'rm -f /tmp/hp-private.json /tmp/hp-existing.json' EXIT
+          node --input-type=module <<'HP_KEYS'
+          import fs from 'node:fs';
+          import webpush from 'web-push';
+          const existing = JSON.parse(fs.readFileSync('/tmp/hp-existing.json','utf8')).map(x=>x.name);
+          const p=existing.includes('VAPID_PUBLIC'),k=existing.includes('VAPID_PRIVATE');
+          if(p!==k)throw Error('Chaves VAPID incompletas; interrompido para não invalidar subscrições.');
+          const secrets={ACCESS_TOKEN:process.env.HP_ALERT_ACCESS_TOKEN,VAPID_SUBJECT:'https://nadermoacir20-lang.github.io/hipertrofiapro/'};
+          if(!p){const v=webpush.generateVAPIDKeys();secrets.VAPID_PUBLIC=v.publicKey;secrets.VAPID_PRIVATE=v.privateKey;}
+          fs.writeFileSync('/tmp/hp-private.json',JSON.stringify(secrets),{mode:0o600});
+          HP_KEYS
+          npx wrangler secret bulk /tmp/hp-private.json
+          echo 'Serviço publicado. Copia o endereço HTTPS workers.dev exibido acima. As chaves privadas não foram apresentadas.'
