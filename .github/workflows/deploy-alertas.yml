@@ -27,14 +27,19 @@ jobs:
           mkdir -p /tmp/hp-alerts/src
           cd /tmp/hp-alerts
           cat > package.json <<'HP_FILE'
-          {"name":"hipertrofia-pro-private-alerts","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","keys":"node keys.mjs"},"dependencies":{"web-push":"3.6.7"},"devDependencies":{"wrangler":"^4.0.0"}}
+          {"name":"hipertrofia-pro-private-alerts","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","keys":"node keys.mjs"},"devDependencies":{"wrangler":"^4.0.0"}}
           HP_FILE
           cat > wrangler.toml <<'HP_FILE'
           name = "hipertrofia-pro-alertas"
           main = "src/index.mjs"
           compatibility_date = "2026-02-24"
-          compatibility_flags = ["nodejs_compat"]
           workers_dev = true
+          [observability]
+          enabled = true
+          head_sampling_rate = 1.0
+          [observability.logs]
+          enabled = true
+          invocation_logs = true
           [[durable_objects.bindings]]
           name = "TIMERS"
           class_name = "Timer"
@@ -42,8 +47,46 @@ jobs:
           tag = "v1"
           new_sqlite_classes = ["Timer"]
           HP_FILE
+          cat > src/push.mjs <<'HP_FILE'
+          // RFC 8291 / 8188 encrypted content and RFC 8292 VAPID.
+          // Only standard Web Crypto + fetch are used in the Worker runtime.
+          const enc=new TextEncoder();
+          const bytes=(s)=>enc.encode(s);
+          function join(...parts){const n=parts.reduce((a,b)=>a+b.length,0),out=new Uint8Array(n);let off=0;for(const p of parts){out.set(p,off);off+=p.length;}return out;}
+          function unb64(s){const t=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t+'='.repeat((4-t.length%4)%4)),c=>c.charCodeAt(0));}
+          function b64(a){return btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+          async function hkdf(ikm,salt,info,n){const key=await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,n*8));}
+          export async function encryptPush(sub,payload){
+            const ua=unb64(sub.keys.p256dh),auth=unb64(sub.keys.auth);
+            if(ua.length!==65||ua[0]!==4||auth.length!==16)throw new Error('Invalid subscription key length');
+            const peer=await crypto.subtle.importKey('raw',ua,{name:'ECDH',namedCurve:'P-256'},false,[]);
+            const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+            const as=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
+            const shared=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:peer},pair.privateKey,256));
+            const salt=crypto.getRandomValues(new Uint8Array(16));
+            const ikm=await hkdf(shared,auth,join(bytes('WebPush: info\0'),ua,as),32);
+            const cek=await hkdf(ikm,salt,bytes('Content-Encoding: aes128gcm\0'),16);
+            const nonce=await hkdf(ikm,salt,bytes('Content-Encoding: nonce\0'),12);
+            const plain=join(bytes(payload),Uint8Array.of(2));
+            if(plain.length+16>4096||86+plain.length+16>4096)throw new Error('Push payload too large');
+            const key=await crypto.subtle.importKey('raw',cek,{name:'AES-GCM'},false,['encrypt']);
+            const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,tagLength:128},key,plain));
+            const rs=new Uint8Array(4);new DataView(rs.buffer).setUint32(0,4096,false);
+            return join(salt,rs,Uint8Array.of(as.length),as,cipher);
+          }
+          export async function vapidHeader(endpoint,env){
+            const pub=unb64(env.VAPID_PUBLIC),priv=unb64(env.VAPID_PRIVATE);
+            if(pub.length!==65||pub[0]!==4||priv.length!==32)throw new Error('Invalid VAPID key length');
+            const jwk={kty:'EC',crv:'P-256',x:b64(pub.slice(1,33)),y:b64(pub.slice(33)),d:b64(priv),ext:false,key_ops:['sign']};
+            const key=await crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+            const token=b64(bytes(JSON.stringify({typ:'JWT',alg:'ES256'})))+'.'+b64(bytes(JSON.stringify({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+3600,sub:env.VAPID_SUBJECT})));
+            const sig=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,bytes(token)));
+            if(sig.length!==64)throw new Error('Unexpected ES256 signature length');
+            return 'vapid t='+token+'.'+b64(sig)+', k='+env.VAPID_PUBLIC;
+          }
+          HP_FILE
           cat > src/index.mjs <<'HP_FILE'
-          import webpush from 'web-push';
+          import { encryptPush, vapidHeader } from './push.mjs';
           import { DurableObject } from 'cloudflare:workers';
           const ORIGIN='https://nadermoacir20-lang.github.io';
           const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Vary':'Origin','Cache-Control':'no-store'};
@@ -52,9 +95,55 @@ jobs:
           export default {async fetch(req,env){if(req.headers.get('Origin')!==ORIGIN)return json({error:'origin'},403);if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});if(req.method!=='POST'||!env.ACCESS_TOKEN||req.headers.get('Authorization')!=='Bearer '+env.ACCESS_TOKEN)return json({error:'auth'},401);const path=new URL(req.url).pathname;if(path==='/key')return json({publicKey:env.VAPID_PUBLIC});if(path!=='/schedule')return json({error:'path'},404);try{const raw=await req.text();if(raw.length>8000)return json({error:'size'},413);const b=JSON.parse(raw);if(!/^[a-f0-9-]{36}$/.test(b.device)||!validSub(b.subscription))return json({error:'subscription'},400);if(b.deadline!==null&&(!b.deadline||!Number.isSafeInteger(b.deadline.at)||b.deadline.at>Date.now()+3600000||typeof b.deadline.key!=='string'||b.deadline.key.length>180))return json({error:'deadline'},400);const stub=env.TIMERS.get(env.TIMERS.idFromName(b.device));return await stub.fetch('https://internal/schedule',{method:'POST',body:JSON.stringify(b)});}catch{return json({error:'request'},400);}}};
           export class Timer extends DurableObject {
            async fetch(req){const b=await req.json();const storage=this.ctx.storage;if(!b.deadline||b.deadline.at<=Date.now()){await storage.deleteAlarm();await storage.delete('job');return json({scheduled:false});}await storage.put('job',{subscription:b.subscription,deadline:b.deadline});await storage.setAlarm(b.deadline.at);return json({scheduled:true,at:b.deadline.at});}
-           async alarm(){const storage=this.ctx.storage,job=await storage.get('job');if(!job)return;if(job.deadline.at>Date.now()){await storage.setAlarm(job.deadline.at);return;}await storage.delete('job');if(Date.now()-job.deadline.at>45000)return;const payload=JSON.stringify({title:'Hipertrofia Pro',body:job.deadline.key==='test'?'Teste de notificação concluído.':job.deadline.key.startsWith('prep-')?'Tempo de preparação terminado.':'Descanso terminado. Próxima série!',tag:'hp87-'+job.deadline.key});const opts={TTL:30,urgency:'high',vapidDetails:{subject:this.env.VAPID_SUBJECT,publicKey:this.env.VAPID_PUBLIC,privateKey:this.env.VAPID_PRIVATE}};try{const d=webpush.generateRequestDetails(job.subscription,payload,opts);const headers=new Headers(d.headers);headers.delete('content-length');const res=await fetch(d.endpoint,{method:d.method,headers,body:d.body,redirect:'error'});if(!res.ok)console.error('push response',res.status);}catch(e){console.error('push delivery failed');}}
+                     async alarm(){
+                      const storage=this.ctx.storage,job=await storage.get('job');
+                      if(!job)return;
+                      if(job.deadline.at>Date.now()){await storage.setAlarm(job.deadline.at);return;}
+                      await storage.delete('job');
+                      if(Date.now()-job.deadline.at>45000){console.warn('HP_PUSH_EXPIRED');return;}
+                      const type=job.deadline.key==='test'?'test':job.deadline.key.startsWith('prep-')?'prep':'rest';
+                      const payload=JSON.stringify({title:'Hipertrofia Pro',body:type==='test'?'Teste de notificação concluído.':type==='prep'?'Tempo de preparação terminado.':'Descanso terminado. Próxima série!',tag:'hp87-'+job.deadline.key});
+                      let stage='encrypt';
+                      try {
+                       const body=await encryptPush(job.subscription,payload);
+                       stage='vapid';
+                       const authorization=await vapidHeader(job.subscription.endpoint,this.env);
+                       stage='fetch';
+                       const res=await fetch(job.subscription.endpoint,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',TTL:'30',Urgency:'high'},body,redirect:'error'});
+                       if(res.ok){console.log('HP_PUSH_ACCEPTED',JSON.stringify({type,status:res.status}));return;}
+                       let reason='unknown';
+                       try{const data=await res.json();if(typeof data.reason==='string'&&/^[A-Za-z][A-Za-z0-9_ -]{0,79}$/.test(data.reason))reason=data.reason;}catch{}
+                       console.error('HP_PUSH_REJECTED',JSON.stringify({type,status:res.status,reason}));
+                      }catch(e){
+                       const name=typeof e?.name==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(e.name)?e.name:'Error';
+                       console.error('HP_PUSH_FAILED',JSON.stringify({type,stage,name}));
+                      }
+                     }
           }
           HP_FILE
+          cat > src/test-push.mjs <<'HP_FILE'
+          import assert from 'node:assert/strict';
+          import {createECDH,hkdfSync,createDecipheriv,createPublicKey,verify,randomBytes} from 'node:crypto';
+          import {encryptPush,vapidHeader} from './push.mjs';
+          const ub=s=>Buffer.from(s,'base64url'),b64=a=>Buffer.from(a).toString('base64url');
+          const vapid=createECDH('prime256v1');vapid.generateKeys();
+          const env={VAPID_PUBLIC:b64(vapid.getPublicKey()),VAPID_PRIVATE:b64(vapid.getPrivateKey().length===32?vapid.getPrivateKey():Buffer.concat([Buffer.alloc(32-vapid.getPrivateKey().length),vapid.getPrivateKey()])),VAPID_SUBJECT:'https://example.org/'};
+          const ua=createECDH('prime256v1');ua.generateKeys();const auth=randomBytes(16);
+          const sub={endpoint:'https://web.push.apple.com/test',keys:{p256dh:b64(ua.getPublicKey()),auth:b64(auth)}};
+          for(const payload of ['{"body":"Descanso terminado!"}','{"body":"Teste de notificação concluído."}']){
+           const body=Buffer.from(await encryptPush(sub,payload));
+           assert.equal(body.readUInt32BE(16),4096);assert.equal(body[20],65);const as=body.subarray(21,86),salt=body.subarray(0,16),encrypted=body.subarray(86);
+           const secret=ua.computeSecret(as),ikm=hkdfSync('sha256',secret,auth,Buffer.concat([Buffer.from('WebPush: info\0'),ua.getPublicKey(),as]),32);
+           const key=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: aes128gcm\0'),16),nonce=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: nonce\0'),12);
+           const dc=createDecipheriv('aes-128-gcm',key,nonce);dc.setAuthTag(encrypted.subarray(-16));const data=Buffer.concat([dc.update(encrypted.subarray(0,-16)),dc.final()]);assert.equal(data.at(-1),2);assert.equal(data.subarray(0,-1).toString(),payload);
+           const header=await vapidHeader(sub.endpoint,env);const match=/^vapid t=([^,]+), k=(.+)$/.exec(header);assert.equal(match[2],env.VAPID_PUBLIC);
+           const [h,p,s]=match[1].split('.');assert.equal(JSON.parse(ub(h)).alg,'ES256');const claims=JSON.parse(ub(p));assert.equal(claims.aud,'https://web.push.apple.com');assert.equal(claims.sub,env.VAPID_SUBJECT);assert(claims.exp>Math.floor(Date.now()/1000));assert(claims.exp<=Math.floor(Date.now()/1000)+3600);
+           const pub=ub(env.VAPID_PUBLIC),pk=createPublicKey({key:{kty:'EC',crv:'P-256',x:b64(pub.subarray(1,33)),y:b64(pub.subarray(33))},format:'jwk'});assert(verify('sha256',Buffer.from(h+'.'+p),{key:pk,dsaEncoding:'ieee-p1363'},ub(s)));
+          }
+          await assert.rejects(()=>encryptPush({...sub,keys:{...sub.keys,auth:'abc'}},'x'));
+          console.log('PASS: independent Node decryption, UTF-8, AES-GCM record, ES256 VAPID signature/claims, invalid subscription rejection');
+          HP_FILE
+          node src/test-push.mjs
           npm install --no-audit --no-fund
           node --check src/index.mjs
           npx wrangler deploy
@@ -63,13 +152,14 @@ jobs:
           trap 'rm -f /tmp/hp-private.json /tmp/hp-existing.json' EXIT
           node --input-type=module <<'HP_KEYS'
           import fs from 'node:fs';
-          import webpush from 'web-push';
+          import {generateKeyPairSync} from 'node:crypto';
           const existing = JSON.parse(fs.readFileSync('/tmp/hp-existing.json','utf8')).map(x=>x.name);
           const p=existing.includes('VAPID_PUBLIC'),k=existing.includes('VAPID_PRIVATE');
           if(p!==k)throw Error('Chaves VAPID incompletas; interrompido para não invalidar subscrições.');
           const secrets={ACCESS_TOKEN:process.env.HP_ALERT_ACCESS_TOKEN,VAPID_SUBJECT:'https://nadermoacir20-lang.github.io/hipertrofiapro/'};
-          if(!p){const v=webpush.generateVAPIDKeys();secrets.VAPID_PUBLIC=v.publicKey;secrets.VAPID_PRIVATE=v.privateKey;}
+          if(!p){const {privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});const j=privateKey.export({format:'jwk'});secrets.VAPID_PUBLIC=Buffer.concat([Buffer.of(4),Buffer.from(j.x,'base64url'),Buffer.from(j.y,'base64url')]).toString('base64url');secrets.VAPID_PRIVATE=j.d;}
           fs.writeFileSync('/tmp/hp-private.json',JSON.stringify(secrets),{mode:0o600});
           HP_KEYS
           npx wrangler secret bulk /tmp/hp-private.json
+          echo 'HP ALERT FIX 1: Web Crypto, diagnóstico seguro, VAPID preservado.'
           echo 'Serviço publicado. Copia o endereço HTTPS workers.dev exibido acima. As chaves privadas não foram apresentadas.'
